@@ -10,101 +10,245 @@
 
 <style>
 :root {
-  --bg:#080d1a;--sidebar:#0b1221;--panel:#101a2d;
-  --panel2:#14223a;--blue:#3988ff;--blue2:#1766dc;
-  --text:#f1f5ff;--muted:#8d9bb4;--border:rgba(255,255,255,.09)
+  --bg:#080d1a;
+  --sidebar:#0b1221;
+  --panel:#101a2d;
+  --panel2:#14223a;
+  --blue:#3988ff;
+  --blue2:#1766dc;
+  --text:#f1f5ff;
+  --muted:#8d9bb4;
+  --border:rgba(255,255,255,.09);
 }
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;height:100vh;height:100dvh;overflow:hidden}
+body{
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,Helvetica,sans-serif;
+  height:100vh;
+  height:100dvh;
+  overflow:hidden;
+}
 button,textarea,input,select{font:inherit}
 button{cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+
 .app{display:flex;height:100vh;height:100dvh}
-.sidebar{width:270px;min-width:270px;background:var(--sidebar);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:22px 16px;transition:.25s}
+
+.sidebar{
+  width:270px;
+  min-width:270px;
+  background:var(--sidebar);
+  border-right:1px solid var(--border);
+  display:flex;
+  flex-direction:column;
+  padding:22px 16px;
+  transition:.25s;
+}
 .brand{display:flex;align-items:center;gap:12px;padding:5px 8px 25px}
-.brand-logo,.welcome-logo,.avatar{background:linear-gradient(135deg,#3988ff,#1746a0);display:grid;place-items:center;font-weight:bold}
-.brand-logo{width:39px;height:39px;border-radius:12px;font-size:22px;box-shadow:0 0 22px #3988ff40}
+.brand-logo,.welcome-logo,.avatar{
+  background:linear-gradient(135deg,#3988ff,#1746a0);
+  display:grid;
+  place-items:center;
+  font-weight:bold;
+}
+.brand-logo{
+  width:39px;height:39px;border-radius:12px;
+  font-size:22px;box-shadow:0 0 22px #3988ff40;
+}
 .brand-name{font-size:19px;font-weight:bold;letter-spacing:1px}
 .brand-name span,.welcome h1 span{color:var(--blue)}
-.new-chat{border:1px solid #3988ff70;color:white;background:#1766dc22;padding:13px;border-radius:11px;text-align:left;margin-bottom:25px}
+
+.new-chat{
+  border:1px solid #3988ff70;
+  color:white;background:#1766dc22;
+  padding:13px;border-radius:11px;
+  text-align:left;margin-bottom:25px;
+}
 .new-chat:hover{background:#1766dc45}
-.side-title{color:var(--muted);font-size:11px;letter-spacing:1.5px;padding:0 10px;margin-bottom:12px}
+
+.side-title{
+  color:var(--muted);font-size:11px;
+  letter-spacing:1.5px;padding:0 10px;margin-bottom:12px;
+}
 .history{flex:1;overflow-y:auto}
-.history-item{padding:12px 10px;border-radius:8px;color:#c3cee0;font-size:13px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-bottom:4px}
-.history-item:hover,.history-item.active{background:var(--panel2);color:white}
+.history-item{
+  padding:12px 10px;border-radius:8px;
+  color:#c3cee0;font-size:13px;cursor:pointer;
+  overflow:hidden;white-space:nowrap;
+  text-overflow:ellipsis;margin-bottom:4px;
+}
+.history-item:hover,.history-item.active{
+  background:var(--panel2);color:white;
+}
 .sidebar-bottom{border-top:1px solid var(--border);padding-top:15px}
-.side-link{padding:12px 10px;border-radius:8px;color:#c3cee0;cursor:pointer;font-size:14px}
+.side-link{
+  padding:12px 10px;border-radius:8px;
+  color:#c3cee0;cursor:pointer;font-size:14px;
+}
 .side-link:hover{background:var(--panel2)}
 .user-profile{display:flex;align-items:center;gap:10px;padding:15px 8px 0}
 .avatar{width:36px;height:36px;border-radius:50%}
-.profile-name{font-size:13px;max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.profile-name{
+  font-size:13px;max-width:185px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
 .profile-label{color:var(--muted);font-size:11px;margin-top:4px}
+
 .main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
-.topbar{height:66px;min-height:66px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 25px}
+.topbar{
+  height:66px;min-height:66px;
+  border-bottom:1px solid var(--border);
+  display:flex;align-items:center;
+  justify-content:space-between;padding:0 25px;
+}
 .topbar-left{display:flex;align-items:center;gap:14px}
 .topbar-title{font-weight:bold;font-size:15px}
 .status{font-size:11px;color:#55d69a;display:flex;align-items:center;gap:6px}
 .status-dot{width:7px;height:7px;border-radius:50%;background:#55d69a}
 .menu-button{display:none;background:none;color:white;border:0;font-size:22px}
-.topbar-right button{background:transparent;color:var(--muted);border:1px solid var(--border);padding:8px 12px;border-radius:8px}
-.chat-area{flex:1;overflow-y:auto;padding:35px 20px 20px;scroll-behavior:smooth}
+.topbar-right button{
+  background:transparent;color:var(--muted);
+  border:1px solid var(--border);padding:8px 12px;border-radius:8px;
+}
+
+.chat-area{
+  flex:1;overflow-y:auto;padding:35px 20px 20px;
+  scroll-behavior:smooth;
+}
 .welcome{max-width:760px;margin:8vh auto 35px;text-align:center}
-.welcome-logo{width:66px;height:66px;border-radius:20px;margin:0 auto 23px;font-size:34px;box-shadow:0 0 45px #3988ff35}
+.welcome-logo{
+  width:66px;height:66px;border-radius:20px;
+  margin:0 auto 23px;font-size:34px;
+  box-shadow:0 0 45px #3988ff35;
+}
 .welcome h1{font-size:clamp(27px,4vw,38px);margin-bottom:13px}
 .welcome p{color:var(--muted);line-height:1.7;font-size:14px}
-.suggestions{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;max-width:700px;margin:35px auto}
-.suggestion{background:var(--panel);border:1px solid var(--border);padding:17px;border-radius:12px;text-align:left;color:white}
+.suggestions{
+  display:grid;grid-template-columns:repeat(2,1fr);
+  gap:12px;max-width:700px;margin:35px auto;
+}
+.suggestion{
+  background:var(--panel);border:1px solid var(--border);
+  padding:17px;border-radius:12px;text-align:left;color:white;
+}
 .suggestion:hover{border-color:var(--blue);background:var(--panel2)}
 .suggestion strong{display:block;font-size:13px;margin-bottom:7px}
 .suggestion span{color:var(--muted);font-size:12px}
+
 .messages{max-width:820px;margin:0 auto;width:100%}
 .message{display:flex;gap:13px;margin-bottom:25px;animation:appear .2s ease}
-@keyframes appear{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-.message-avatar{width:34px;height:34px;min-width:34px;border-radius:11px;display:grid;place-items:center;font-size:13px;font-weight:bold}
+@keyframes appear{
+  from{opacity:0;transform:translateY(7px)}
+  to{opacity:1;transform:translateY(0)}
+}
+.message-avatar{
+  width:34px;height:34px;min-width:34px;
+  border-radius:11px;display:grid;
+  place-items:center;font-size:13px;font-weight:bold;
+}
 .user-avatar{background:#263d63}
 .ai-avatar{background:linear-gradient(135deg,#3988ff,#1746a0)}
-.message-content{flex:1;min-width:0;line-height:1.75;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;padding-top:5px}
+.message-content{
+  flex:1;min-width:0;line-height:1.75;
+  font-size:14px;white-space:pre-wrap;
+  overflow-wrap:anywhere;padding-top:5px;
+}
 .message-name{font-weight:bold;font-size:12px;margin-bottom:7px;color:#cbd8ee}
 .typing{color:var(--muted);font-size:13px;padding:10px 0}
-.composer-wrap{padding:15px 20px 20px;background:linear-gradient(transparent,var(--bg) 20%)}
-.composer{max-width:820px;margin:auto;background:var(--panel);border:1px solid #ffffff20;border-radius:16px;padding:12px 13px;display:flex;align-items:flex-end;gap:10px}
-.composer:focus-within{border-color:#3988ff90;box-shadow:0 0 20px #3988ff12}
-.composer textarea{flex:1;background:transparent;color:white;border:0;outline:0;resize:none;min-height:27px;max-height:150px;padding:5px;line-height:1.5;font-size:14px}
+
+.composer-wrap{
+  padding:15px 20px 20px;
+  background:linear-gradient(transparent,var(--bg) 20%);
+}
+.composer{
+  max-width:820px;margin:auto;
+  background:var(--panel);border:1px solid #ffffff20;
+  border-radius:16px;padding:12px 13px;
+  display:flex;align-items:flex-end;gap:10px;
+}
+.composer:focus-within{
+  border-color:#3988ff90;
+  box-shadow:0 0 20px #3988ff12;
+}
+.composer textarea{
+  flex:1;background:transparent;color:white;
+  border:0;outline:0;resize:none;
+  min-height:27px;max-height:150px;
+  padding:5px;line-height:1.5;font-size:14px;
+}
 .composer textarea::placeholder{color:#77869f}
-.icon-button{border:0;background:transparent;color:#aab8ce;width:37px;height:37px;min-width:37px;border-radius:10px;font-size:18px;display:grid;place-items:center}
+.icon-button{
+  border:0;background:transparent;color:#aab8ce;
+  width:37px;height:37px;min-width:37px;
+  border-radius:10px;font-size:18px;
+  display:grid;place-items:center;
+}
 .icon-button:hover{background:#ffffff12;color:white}
-.icon-button.listening{background:#d9344d;color:white;animation:pulse 1s infinite}
+.icon-button.listening{
+  background:#d9344d;color:white;
+  animation:pulse 1s infinite;
+}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #d9344d30}}
-.send-button{background:var(--blue2);color:white;border:0;border-radius:10px;width:38px;height:38px;min-width:38px;font-size:17px}
+.send-button{
+  background:var(--blue2);color:white;border:0;
+  border-radius:10px;width:38px;height:38px;
+  min-width:38px;font-size:17px;
+}
 .send-button:hover{background:var(--blue)}
-.send-button:disabled{opacity:.5;cursor:not-allowed}
-.composer-hint{max-width:820px;margin:10px auto 0;text-align:center;color:#66758e;font-size:10px}
-.voice-status{text-align:center;color:var(--blue);font-size:12px;min-height:17px;margin-bottom:7px}
-.settings-overlay{position:fixed;inset:0;background:#0009;display:none;justify-content:flex-end;z-index:30}
+.composer-hint{
+  max-width:820px;margin:10px auto 0;
+  text-align:center;color:#66758e;font-size:10px;
+}
+.voice-status{
+  text-align:center;color:var(--blue);
+  font-size:12px;min-height:17px;margin-bottom:7px;
+}
+
+.settings-overlay{
+  position:fixed;inset:0;background:#0009;
+  display:none;justify-content:flex-end;z-index:30;
+}
 .settings-overlay.open{display:flex}
-.settings-panel{width:340px;max-width:90%;height:100%;background:var(--sidebar);padding:25px;box-shadow:-10px 0 35px #0005}
-.settings-header{display:flex;justify-content:space-between;margin-bottom:30px;align-items:center}
-.settings-header button{color:white;background:transparent;border:0;font-size:23px}
+.settings-panel{
+  width:340px;max-width:90%;height:100%;
+  background:var(--sidebar);padding:25px;
+  box-shadow:-10px 0 35px #0005;
+}
+.settings-header{
+  display:flex;justify-content:space-between;
+  margin-bottom:30px;align-items:center;
+}
+.settings-header button{
+  color:white;background:transparent;border:0;font-size:23px;
+}
 .setting-item{border-bottom:1px solid var(--border);padding:17px 0}
 .setting-item label{display:block;font-size:14px;margin-bottom:7px}
 .setting-item p{font-size:12px;color:var(--muted)}
-.setting-item select{margin-top:10px;width:100%;background:var(--panel);color:white;padding:10px;border:1px solid var(--border);border-radius:8px}
+.setting-item select{
+  margin-top:10px;width:100%;background:var(--panel);
+  color:white;padding:10px;border:1px solid var(--border);
+  border-radius:8px;
+}
+
 @media(max-width:750px){
-.sidebar{position:fixed;z-index:20;left:-280px;top:0;bottom:0}
-.sidebar.open{left:0}
-.menu-button{display:block}
-.topbar{padding:0 15px}
-.chat-area{padding:20px 13px}
-.welcome{margin-top:7vh}
-.suggestions{grid-template-columns:1fr}
-.composer-wrap{padding:10px 10px 15px}
-.composer{gap:5px}
-.message{gap:9px}
+  .sidebar{position:fixed;z-index:20;left:-280px;top:0;bottom:0}
+  .sidebar.open{left:0}
+  .menu-button{display:block}
+  .topbar{padding:0 15px}
+  .chat-area{padding:20px 13px}
+  .welcome{margin-top:7vh}
+  .suggestions{grid-template-columns:1fr}
+  .composer-wrap{padding:10px 10px 15px}
+  .composer{gap:5px}
+  .message{gap:9px}
 }
 </style>
 </head>
 
 <body>
 <div class="app">
+
   <aside class="sidebar" id="sidebar">
     <div class="brand">
       <div class="brand-logo">Z</div>
@@ -118,6 +262,7 @@ button{cursor:pointer}
     <div class="sidebar-bottom">
       <div class="side-link" id="settingsButton">⚙ &nbsp; Ayarlar</div>
       <div class="side-link" id="clearHistory">▤ &nbsp; Sohbetleri temizle</div>
+
       <div class="user-profile">
         <div class="avatar" id="userAvatar">Z</div>
         <div>
@@ -133,8 +278,11 @@ button{cursor:pointer}
       <div class="topbar-left">
         <button class="menu-button" id="menuButton">☰</button>
         <div class="topbar-title">ZEYDAL AI</div>
-        <div class="status"><span class="status-dot"></span>Çevrimiçi</div>
+        <div class="status">
+          <span class="status-dot"></span>Çevrimiçi
+        </div>
       </div>
+
       <div class="topbar-right">
         <button id="newChatTop">＋ Yeni sohbet</button>
       </div>
@@ -145,33 +293,68 @@ button{cursor:pointer}
         <div class="welcome-logo">Z</div>
         <h1>Merhaba, ben <span>ZEYDAL AI</span></h1>
         <p>Yapay zekâ destekli dijital asistanın. Sana nasıl yardımcı olabilirim?</p>
+
         <div class="suggestions">
           <button class="suggestion" data-prompt="Yapay zekâ nedir? Bana açıklar mısın?">
-            <strong>✦ Yapay zekâ</strong><span>Yapay zekâ hakkında bilgi al</span>
+            <strong>✦ Yapay zekâ</strong>
+            <span>Yapay zekâ hakkında bilgi al</span>
           </button>
+
           <button class="suggestion" data-prompt="Bana bir proje fikri önerir misin?">
-            <strong>⌘ Proje fikirleri</strong><span>Yeni fikirler keşfet</span>
+            <strong>⌘ Proje fikirleri</strong>
+            <span>Yeni fikirler keşfet</span>
           </button>
+
           <button class="suggestion" data-prompt="Bana bir çalışma planı hazırlar mısın?">
-            <strong>◷ Planlama</strong><span>Günlük çalışma planı oluştur</span>
+            <strong>◷ Planlama</strong>
+            <span>Günlük çalışma planı oluştur</span>
           </button>
+
           <button class="suggestion" data-prompt="Bugün öğrenebileceğim yeni bir bilgi anlatır mısın?">
-            <strong>◎ Yeni bilgiler</strong><span>Yeni şeyler öğren</span>
+            <strong>◎ Yeni bilgiler</strong>
+            <span>Yeni şeyler öğren</span>
           </button>
         </div>
       </div>
+
       <div class="messages" id="messages"></div>
     </section>
 
     <div class="composer-wrap">
-      <div class="voice-status" id="voiceStatus"></div>
+      <div class="voice-status" id="voiceStatus" aria-live="polite"></div>
+
       <div class="composer">
-        <textarea id="messageInput" placeholder="ZEYDAL AI'ye bir şey sor..." rows="1"></textarea>
-        <button class="icon-button" id="voiceButton" title="Sesli konuş" aria-label="Sesli konuş">🎙</button>
-        <button class="icon-button" id="speakButton" title="Sesli yanıtı aç veya kapat" aria-label="Sesli yanıt">🔊</button>
-        <button class="send-button" id="sendButton" title="Gönder" aria-label="Gönder">➤</button>
+        <textarea
+          id="messageInput"
+          placeholder="ZEYDAL AI'ye bir şey sor..."
+          rows="1"
+        ></textarea>
+
+        <button
+          class="icon-button"
+          id="voiceButton"
+          title="Sesli konuş"
+          aria-label="Sesli konuş"
+        >🎙</button>
+
+        <button
+          class="icon-button"
+          id="speakButton"
+          title="Sesli yanıtı aç veya kapat"
+          aria-label="Sesli yanıt"
+        >🔊</button>
+
+        <button
+          class="send-button"
+          id="sendButton"
+          title="Gönder"
+          aria-label="Gönder"
+        >➤</button>
       </div>
-      <div class="composer-hint">ZEYDAL AI hata yapabilir. Önemli bilgileri doğrulamayı unutma.</div>
+
+      <div class="composer-hint">
+        ZEYDAL AI hata yapabilir. Önemli bilgileri doğrulamayı unutma.
+      </div>
     </div>
   </main>
 </div>
@@ -182,6 +365,7 @@ button{cursor:pointer}
       <h2>Ayarlar</h2>
       <button id="closeSettings">×</button>
     </div>
+
     <div class="setting-item">
       <label>Sesli yanıt</label>
       <p>ZEYDAL AI cevaplarını sesli okusun.</p>
@@ -190,6 +374,7 @@ button{cursor:pointer}
         <option value="off">Kapalı</option>
       </select>
     </div>
+
     <div class="setting-item">
       <label>Konuşma dili</label>
       <p>Sesli konuşma ve sesli yanıt dili.</p>
@@ -208,6 +393,7 @@ button{cursor:pointer}
 "use strict";
 
 const $ = id => document.getElementById(id);
+
 const input = $("messageInput");
 const messagesBox = $("messages");
 const chatArea = $("chatArea");
@@ -223,6 +409,7 @@ const SpeechRecognition =
 
 const SESSION_KEY = "zeydal_ai_session";
 const SETTINGS_KEY = "zeydal_ai_voice_settings";
+const CHATS_KEY = "zeydal_chats";
 
 let conversationHistory = [];
 let chats = [];
@@ -244,7 +431,8 @@ let voiceSending = false;
 /* Genel yardımcılar */
 
 function createId() {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  return Date.now().toString(36) +
+    Math.random().toString(36).slice(2, 7);
 }
 
 function scrollBottom() {
@@ -252,7 +440,12 @@ function scrollBottom() {
 }
 
 function showWelcome() {
-  welcome.style.display = conversationHistory.length ? "none" : "block";
+  welcome.style.display =
+    conversationHistory.length ? "none" : "block";
+}
+
+function setStatus(message) {
+  voiceStatus.textContent = message || "";
 }
 
 function addMessage(role, content) {
@@ -262,9 +455,11 @@ function addMessage(role, content) {
   const avatar = document.createElement("div");
   avatar.className = "message-avatar " +
     (role === "user" ? "user-avatar" : "ai-avatar");
+
   avatar.textContent = role === "user" ? "S" : "Z";
 
   const body = document.createElement("div");
+
   const name = document.createElement("div");
   name.className = "message-name";
   name.textContent = role === "user" ? "Sen" : "ZEYDAL AI";
@@ -275,18 +470,23 @@ function addMessage(role, content) {
 
   body.append(name, text);
   row.append(avatar, body);
+
   messagesBox.appendChild(row);
 
   showWelcome();
   scrollBottom();
+
   return row;
 }
 
 function showTyping() {
+  removeTyping();
+
   const el = document.createElement("div");
   el.className = "typing";
   el.id = "typingIndicator";
   el.textContent = "ZEYDAL AI düşünüyor...";
+
   messagesBox.appendChild(el);
   scrollBottom();
 }
@@ -305,19 +505,20 @@ function saveCurrentChat() {
 
   if (chat) {
     chat.messages = [...conversationHistory];
-    chat.title = conversationHistory[0].content.slice(0,35);
+    chat.title = conversationHistory[0].content.slice(0, 35);
   } else {
     chats.unshift({
       id: activeChatId,
-      title: conversationHistory[0].content.slice(0,35),
+      title: conversationHistory[0].content.slice(0, 35),
       messages: [...conversationHistory]
     });
   }
 
   try {
-    localStorage.setItem("zeydal_chats", JSON.stringify(chats));
+    localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
   } catch (error) {
-    console.warn("Sohbet geçmişi kaydedilemedi.", error);
+    console.warn("Sohbet geçmişi kaydedilemedi:", error);
+    setStatus("Sohbet geçmişi kaydedilemedi. Depolama alanını kontrol et.");
   }
 
   renderHistory();
@@ -336,6 +537,7 @@ function renderHistory() {
     item.title = chat.title || "Yeni sohbet";
 
     item.addEventListener("click", () => loadChat(chat.id));
+
     historyBox.appendChild(item);
   });
 }
@@ -345,9 +547,13 @@ function loadChat(id) {
   if (!chat) return;
 
   stopVoice();
+  stopSpeaking();
 
   activeChatId = id;
-  conversationHistory = [...chat.messages];
+  conversationHistory = Array.isArray(chat.messages)
+    ? [...chat.messages]
+    : [];
+
   messagesBox.innerHTML = "";
   lastAssistantReply = "";
 
@@ -361,13 +567,17 @@ function loadChat(id) {
 
   renderHistory();
   showWelcome();
+
   $("sidebar").classList.remove("open");
 }
 
 function newChat() {
-  if (conversationHistory.length) saveCurrentChat();
+  if (conversationHistory.length) {
+    saveCurrentChat();
+  }
 
   stopVoice();
+  stopSpeaking();
 
   activeChatId = createId();
   conversationHistory = [];
@@ -379,11 +589,8 @@ function newChat() {
 
   input.value = "";
   input.style.height = "auto";
-  voiceStatus.textContent = "";
 
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
+  setStatus("");
 
   $("sidebar").classList.remove("open");
   input.focus();
@@ -395,7 +602,9 @@ function loadSettings() {
   let settings = {};
 
   try {
-    settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+    settings = JSON.parse(
+      localStorage.getItem(SETTINGS_KEY) || "{}"
+    );
   } catch (error) {
     settings = {};
   }
@@ -411,11 +620,11 @@ function loadSettings() {
 function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      voiceEnabled: voiceEnabled,
+      voiceEnabled,
       language: $("languageSetting").value
     }));
   } catch (error) {
-    console.warn("Ses ayarları kaydedilemedi.", error);
+    console.warn("Ses ayarları kaydedilemedi:", error);
   }
 }
 
@@ -423,19 +632,29 @@ function saveSettings() {
 
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
+
   availableVoices = window.speechSynthesis.getVoices() || [];
 }
 
 if ("speechSynthesis" in window) {
   loadVoices();
-  window.speechSynthesis.onvoiceschanged = loadVoices;
+  window.speechSynthesis.addEventListener(
+    "voiceschanged",
+    loadVoices
+  );
+}
+
+function stopSpeaking() {
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
 }
 
 function speakReply(text) {
   if (!voiceEnabled || !text) return;
 
   if (!("speechSynthesis" in window)) {
-    voiceStatus.textContent = "Tarayıcın sesli yanıtı desteklemiyor.";
+    setStatus("Tarayıcın sesli yanıtı desteklemiyor.");
     return;
   }
 
@@ -455,7 +674,9 @@ function speakReply(text) {
 
     const selectedVoice = availableVoices.find(voice =>
       voice.lang &&
-      voice.lang.toLowerCase().startsWith(language.slice(0,2).toLowerCase())
+      voice.lang.toLowerCase().startsWith(
+        language.slice(0, 2).toLowerCase()
+      )
     );
 
     if (selectedVoice) {
@@ -463,23 +684,23 @@ function speakReply(text) {
     }
 
     utterance.onstart = () => {
-      voiceStatus.textContent = "ZEYDAL AI konuşuyor...";
+      setStatus("ZEYDAL AI konuşuyor...");
     };
 
     utterance.onend = () => {
-      voiceStatus.textContent = "";
+      setStatus("");
     };
 
     utterance.onerror = event => {
       console.error("Seslendirme hatası:", event.error);
-      voiceStatus.textContent = "Sesli yanıt başlatılamadı.";
+      setStatus("Sesli yanıt başlatılamadı.");
     };
 
     synth.speak(utterance);
 
   } catch (error) {
     console.error("Seslendirme hatası:", error);
-    voiceStatus.textContent = "Seslendirme sırasında hata oluştu.";
+    setStatus("Seslendirme sırasında hata oluştu.");
   }
 }
 
@@ -490,8 +711,7 @@ async function checkLogin() {
 
   if (!auth || typeof auth.request !== "function") {
     sessionReady = false;
-    voiceStatus.textContent =
-      "Giriş sistemi yüklenemedi. auth.js dosyasını kontrol et.";
+    setStatus("Giriş sistemi yüklenemedi. auth.js dosyasını kontrol et.");
 
     sendButton.disabled = true;
     input.disabled = true;
@@ -502,8 +722,10 @@ async function checkLogin() {
 
   if (!localStorage.getItem(SESSION_KEY)) {
     sessionReady = false;
-    voiceStatus.textContent =
-      "Sohbet etmek için önce ZEYDAL AI hesabına giriş yapmalısın.";
+
+    setStatus(
+      "Sohbet etmek için önce ZEYDAL AI hesabına giriş yapmalısın."
+    );
 
     sendButton.disabled = true;
     input.disabled = true;
@@ -526,12 +748,14 @@ async function checkLogin() {
 
     $("profileName").textContent = email;
     $("profileName").title = email;
-    $("userAvatar").textContent = email.charAt(0).toUpperCase();
+    $("userAvatar").textContent =
+      email.charAt(0).toUpperCase();
 
     sendButton.disabled = false;
     input.disabled = false;
     voiceButton.disabled = false;
-    voiceStatus.textContent = "";
+
+    setStatus("");
 
     return true;
 
@@ -539,27 +763,41 @@ async function checkLogin() {
     console.error("Oturum kontrolü:", error);
 
     sessionReady = false;
+
     sendButton.disabled = true;
     input.disabled = true;
     voiceButton.disabled = true;
 
-    voiceStatus.textContent =
-      "Oturumun geçersiz veya süresi dolmuş. Lütfen yeniden giriş yap.";
+    setStatus(
+      "Oturumun geçersiz veya süresi dolmuş. Lütfen yeniden giriş yap."
+    );
 
     return false;
   }
 }
 
-/* Mesaj gönderme ve AI cevabı */
+/* API yanıtını alma */
+
+function extractReply(result) {
+  return (
+    result?.reply ||
+    result?.data?.reply ||
+    result?.response ||
+    result?.text ||
+    ""
+  );
+}
+
+/* Ortak mesaj gönderme sistemi */
 
 async function sendMessage(message) {
   message = String(message || "").trim();
 
-  if (!message || busy) return;
+  if (!message || busy) return null;
 
   if (!sessionReady) {
-    voiceStatus.textContent = "Önce giriş yapmalısın.";
-    return;
+    setStatus("Önce giriş yapmalısın.");
+    return null;
   }
 
   if (!activeChatId) {
@@ -584,23 +822,23 @@ async function sendMessage(message) {
   try {
     const history = conversationHistory
       .slice(0, -1)
-      .slice(-12)
-      .map(item => ({
-        role: item.role === "assistant" ? "model" : "user",
-        parts: [{ text: item.content }]
-      }));
+      .slice(-12);
 
     const result = await window.ZEYDAL_AUTH.request("chat", {
-      message: message,
-      history: history,
+      message,
+      history,
       conversation_id: activeChatId
     });
 
     if (!result || result.success === false) {
-      throw new Error(result?.error || "API isteği başarısız oldu.");
+      throw new Error(
+        result?.error ||
+        result?.message ||
+        "API isteği başarısız oldu."
+      );
     }
 
-    const reply = result.reply || "";
+    const reply = extractReply(result);
 
     if (!reply) {
       throw new Error("API yanıtında cevap metni bulunamadı.");
@@ -617,15 +855,24 @@ async function sendMessage(message) {
     addMessage("assistant", reply);
     saveCurrentChat();
 
+    window.dispatchEvent(new CustomEvent(
+      "zeydal:assistant-text",
+      { detail: { text: reply, reply } }
+    ));
+
     if (voiceEnabled) {
       speakReply(reply);
     }
 
+    return reply;
+
   } catch (error) {
-    console.error("ZEYDAL AI:", error);
+    console.error("ZEYDAL AI API hatası:", error);
+
     removeTyping();
 
-    const errorMessage = error.message || "Bilinmeyen hata.";
+    const errorMessage =
+      error.message || "Bilinmeyen bir hata oluştu.";
 
     addMessage(
       "assistant",
@@ -635,29 +882,38 @@ async function sendMessage(message) {
 
     saveCurrentChat();
 
+    window.dispatchEvent(new CustomEvent(
+      "zeydal:error",
+      { detail: { message: errorMessage } }
+    ));
+
+    return null;
+
   } finally {
     busy = false;
+
     sendButton.disabled = !sessionReady;
     voiceButton.disabled = !sessionReady;
   }
 }
 
-/* Mikrofon ve otomatik gönderme */
+/* Mikrofon ve konuşmayı metne çevirme */
 
 function startVoice() {
   if (!sessionReady) {
-    voiceStatus.textContent = "Sesli sohbet için önce giriş yapmalısın.";
+    setStatus("Sesli sohbet için önce giriş yapmalısın.");
     return;
   }
 
   if (busy || voiceSending) {
-    voiceStatus.textContent = "ZEYDAL AI şu anda cevap hazırlıyor.";
+    setStatus("ZEYDAL AI şu anda cevap hazırlıyor.");
     return;
   }
 
   if (!SpeechRecognition) {
-    voiceStatus.textContent =
-      "Tarayıcın ses tanımayı desteklemiyor. Güncel Google Chrome kullanmayı dene.";
+    setStatus(
+      "Tarayıcın ses tanımayı desteklemiyor. Güncel Google Chrome kullanmayı dene."
+    );
     return;
   }
 
@@ -666,9 +922,7 @@ function startVoice() {
     return;
   }
 
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
+  stopSpeaking();
 
   manuallyStopped = false;
   voiceFinalTranscript = "";
@@ -685,17 +939,24 @@ function startVoice() {
 
   recognition.onstart = () => {
     isListening = true;
+
     voiceButton.classList.add("listening");
     voiceButton.textContent = "■";
-    voiceStatus.textContent = "Seni dinliyorum...";
+
+    setStatus("Seni dinliyorum...");
   };
 
   recognition.onresult = event => {
-    for (let i = event.resultIndex; i < event.results.length; i++) {
+    for (
+      let i = event.resultIndex;
+      i < event.results.length;
+      i++
+    ) {
       const transcript = event.results[i][0].transcript;
 
       if (event.results[i].isFinal) {
         voiceFinalTranscript += transcript + " ";
+        voiceInterimTranscript = "";
       } else {
         voiceInterimTranscript = transcript;
       }
@@ -711,7 +972,7 @@ function startVoice() {
       Math.min(input.scrollHeight, 150) + "px";
 
     if (currentText) {
-      voiceStatus.textContent = "Konuşman algılanıyor...";
+      setStatus("Konuşman algılanıyor...");
     }
   };
 
@@ -721,19 +982,27 @@ function startVoice() {
     console.error("Mikrofon hatası:", event.error);
 
     const errorMessages = {
-      "not-allowed": "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver.",
-      "no-speech": "Ses algılanmadı. Tekrar deneyebilirsin.",
-      "audio-capture": "Mikrofon bulunamadı.",
-      "network": "Ses tanıma için internet bağlantısı gerekli."
+      "not-allowed":
+        "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver.",
+      "no-speech":
+        "Ses algılanmadı. Tekrar deneyebilirsin.",
+      "audio-capture":
+        "Mikrofon bulunamadı.",
+      "network":
+        "Ses tanıma için internet bağlantısı gerekli.",
+      "aborted":
+        "Ses tanıma durduruldu."
     };
 
-    voiceStatus.textContent =
+    setStatus(
       errorMessages[event.error] ||
-      "Mikrofon hatası: " + event.error;
+      "Mikrofon hatası: " + event.error
+    );
   };
 
   recognition.onend = async () => {
     isListening = false;
+
     voiceButton.classList.remove("listening");
     voiceButton.textContent = "🎙";
 
@@ -746,34 +1015,29 @@ function startVoice() {
       return;
     }
 
-    // Tarayıcının son konuşma sonucunu tamamlamasını bekle.
-    await new Promise(resolve => setTimeout(resolve, 400));
-
     const spokenText = (
       voiceFinalTranscript + " " + voiceInterimTranscript
-    ).trim() || input.value.trim();
+    ).trim();
 
     if (!spokenText) {
-      voiceStatus.textContent =
-        "Seni duyamadım. Tekrar deneyebilirsin.";
+      setStatus("Seni duyamadım. Tekrar deneyebilirsin.");
       return;
     }
 
     if (!sessionReady) {
-      voiceStatus.textContent =
-        "Oturum doğrulanamadı. Yeniden giriş yap.";
+      setStatus("Oturum doğrulanamadı. Yeniden giriş yap.");
       return;
     }
 
     if (busy || voiceSending) {
-      voiceStatus.textContent =
-        "Önce devam eden işlemin tamamlanmasını bekle.";
+      setStatus("Devam eden işlemin tamamlanmasını bekle.");
       return;
     }
 
     voiceSending = true;
+
     input.value = spokenText;
-    voiceStatus.textContent = "Konuşman gönderiliyor...";
+    setStatus("Konuşman gönderiliyor...");
 
     try {
       await sendMessage(spokenText);
@@ -791,23 +1055,23 @@ function startVoice() {
     voiceButton.classList.remove("listening");
     voiceButton.textContent = "🎙";
 
-    voiceStatus.textContent =
-      "Mikrofon başlatılamadı. Biraz sonra tekrar dene.";
+    setStatus("Mikrofon başlatılamadı. Tekrar dene.");
   }
 }
 
 function stopVoice() {
   manuallyStopped = true;
 
-  if (recognition && isListening) {
+  if (recognition) {
     try {
-      recognition.stop();
+      recognition.abort();
     } catch (error) {
       console.warn("Mikrofon durdurulamadı:", error);
     }
   }
 
   isListening = false;
+
   voiceButton.classList.remove("listening");
   voiceButton.textContent = "🎙";
 }
@@ -819,7 +1083,11 @@ sendButton.addEventListener("click", () => {
 });
 
 input.addEventListener("keydown", event => {
-  if (event.key === "Enter" && !event.shiftKey) {
+  if (
+    event.key === "Enter" &&
+    !event.shiftKey &&
+    !event.isComposing
+  ) {
     event.preventDefault();
     sendMessage(input.value);
   }
@@ -827,12 +1095,19 @@ input.addEventListener("keydown", event => {
 
 input.addEventListener("input", () => {
   input.style.height = "auto";
-  input.style.height = Math.min(input.scrollHeight,150) + "px";
+  input.style.height =
+    Math.min(input.scrollHeight, 150) + "px";
 });
 
-/* Mikrofon */
+/* Mikrofon düğmesi */
 
-voiceButton.addEventListener("click", startVoice);
+voiceButton.addEventListener("click", () => {
+  if (isListening) {
+    stopVoice();
+  } else {
+    startVoice();
+  }
+});
 
 /* Sesli yanıt düğmesi */
 
@@ -845,23 +1120,19 @@ speakButton.addEventListener("click", () => {
   saveSettings();
 
   if (!voiceEnabled) {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-
-    voiceStatus.textContent = "Sesli yanıt kapatıldı.";
+    stopSpeaking();
+    setStatus("Sesli yanıt kapatıldı.");
     return;
   }
 
   if (lastAssistantReply) {
     speakReply(lastAssistantReply);
   } else {
-    voiceStatus.textContent =
-      "Sesli yanıt açıldı. Yeni bir mesaj gönder.";
+    setStatus("Sesli yanıt açıldı. Yeni bir mesaj gönder.");
   }
 });
 
-/* Ayarlardan sesli yanıt */
+/* Ayarlar */
 
 $("voiceSetting").addEventListener("change", event => {
   voiceEnabled = event.target.value === "on";
@@ -870,13 +1141,10 @@ $("voiceSetting").addEventListener("change", event => {
   saveSettings();
 
   if (!voiceEnabled) {
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
-
-    voiceStatus.textContent = "Sesli yanıt kapatıldı.";
+    stopSpeaking();
+    setStatus("Sesli yanıt kapatıldı.");
   } else {
-    voiceStatus.textContent = "Sesli yanıt açıldı.";
+    setStatus("Sesli yanıt açıldı.");
 
     if (lastAssistantReply) {
       speakReply(lastAssistantReply);
@@ -884,17 +1152,16 @@ $("voiceSetting").addEventListener("change", event => {
   }
 });
 
-/* Konuşma dili */
-
 $("languageSetting").addEventListener("change", () => {
   saveSettings();
 
-  voiceStatus.textContent =
+  setStatus(
     "Konuşma dili güncellendi: " +
-    $("languageSetting").selectedOptions[0].textContent;
+    $("languageSetting").selectedOptions[0].textContent
+  );
 });
 
-/* Öneriler */
+/* Önerilen mesajlar */
 
 document.querySelectorAll(".suggestion").forEach(button => {
   button.addEventListener("click", () => {
@@ -902,14 +1169,18 @@ document.querySelectorAll(".suggestion").forEach(button => {
   });
 });
 
-/* Sohbet ve menü */
+/* Yeni sohbet */
 
 $("newChat").addEventListener("click", newChat);
 $("newChatTop").addEventListener("click", newChat);
 
+/* Mobil menü */
+
 $("menuButton").addEventListener("click", () => {
   $("sidebar").classList.toggle("open");
 });
+
+/* Ayarlar paneli */
 
 $("settingsButton").addEventListener("click", () => {
   $("settingsOverlay").classList.add("open");
@@ -925,6 +1196,8 @@ $("settingsOverlay").addEventListener("click", event => {
   }
 });
 
+/* Sohbet geçmişini temizle */
+
 $("clearHistory").addEventListener("click", () => {
   if (!confirm("Bütün sohbet geçmişini silmek istiyor musun?")) {
     return;
@@ -935,15 +1208,21 @@ $("clearHistory").addEventListener("click", () => {
   activeChatId = createId();
   lastAssistantReply = "";
 
+  stopVoice();
+  stopSpeaking();
+
   try {
-    localStorage.removeItem("zeydal_chats");
+    localStorage.removeItem(CHATS_KEY);
   } catch (error) {
     console.warn("Geçmiş silinemedi:", error);
   }
 
   messagesBox.innerHTML = "";
+
   renderHistory();
   showWelcome();
+
+  setStatus("Sohbet geçmişi temizlendi.");
 });
 
 /* Başlangıç */
@@ -952,13 +1231,14 @@ async function init() {
   activeChatId = createId();
 
   try {
-    chats = JSON.parse(localStorage.getItem("zeydal_chats") || "[]");
+    const savedChats = JSON.parse(
+      localStorage.getItem(CHATS_KEY) || "[]"
+    );
 
-    if (!Array.isArray(chats)) {
-      chats = [];
-    }
-  } catch {
+    chats = Array.isArray(savedChats) ? savedChats : [];
+  } catch (error) {
     chats = [];
+    console.warn("Sohbet geçmişi okunamadı:", error);
   }
 
   renderHistory();
@@ -974,5 +1254,6 @@ init();
 
 })();
 </script>
+
 </body>
 </html>
