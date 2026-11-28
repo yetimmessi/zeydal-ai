@@ -168,7 +168,7 @@ button{cursor:pointer}
       <div class="composer">
         <textarea id="messageInput" placeholder="ZEYDAL AI'ye bir şey sor..." rows="1"></textarea>
         <button class="icon-button" id="voiceButton" title="Sesli konuş" aria-label="Sesli konuş">🎙</button>
-        <button class="icon-button" id="speakButton" title="Sesli yanıtı aç veya son cevabı oku" aria-label="Sesli yanıt">🔊</button>
+        <button class="icon-button" id="speakButton" title="Sesli yanıtı aç veya kapat" aria-label="Sesli yanıt">🔊</button>
         <button class="send-button" id="sendButton" title="Gönder" aria-label="Gönder">➤</button>
       </div>
       <div class="composer-hint">ZEYDAL AI hata yapabilir. Önemli bilgileri doğrulamayı unutma.</div>
@@ -192,7 +192,7 @@ button{cursor:pointer}
     </div>
     <div class="setting-item">
       <label>Konuşma dili</label>
-      <p>Sesli konuşma tanıma dili.</p>
+      <p>Sesli konuşma ve sesli yanıt dili.</p>
       <select id="languageSetting">
         <option value="tr-TR">Türkçe</option>
         <option value="en-US">English</option>
@@ -222,6 +222,7 @@ const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
 
 const SESSION_KEY = "zeydal_ai_session";
+const SETTINGS_KEY = "zeydal_ai_voice_settings";
 
 let conversationHistory = [];
 let chats = [];
@@ -234,6 +235,9 @@ let lastAssistantReply = "";
 let availableVoices = [];
 let sessionReady = false;
 let sessionUser = null;
+let manuallyStopped = false;
+
+/* Genel yardımcılar */
 
 function createId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -288,10 +292,13 @@ function removeTyping() {
   if (el) el.remove();
 }
 
+/* Sohbet geçmişi */
+
 function saveCurrentChat() {
   if (!activeChatId || !conversationHistory.length) return;
 
   let chat = chats.find(c => c.id === activeChatId);
+
   if (chat) {
     chat.messages = [...conversationHistory];
     chat.title = conversationHistory[0].content.slice(0,35);
@@ -308,17 +315,22 @@ function saveCurrentChat() {
   } catch (error) {
     console.warn("Sohbet geçmişi kaydedilemedi.", error);
   }
+
   renderHistory();
 }
 
 function renderHistory() {
   historyBox.innerHTML = "";
+
   chats.forEach(chat => {
     const item = document.createElement("div");
+
     item.className = "history-item" +
       (chat.id === activeChatId ? " active" : "");
+
     item.textContent = chat.title || "Yeni sohbet";
     item.title = chat.title || "Yeni sohbet";
+
     item.addEventListener("click", () => loadChat(chat.id));
     historyBox.appendChild(item);
   });
@@ -328,6 +340,8 @@ function loadChat(id) {
   const chat = chats.find(c => c.id === id);
   if (!chat) return;
 
+  stopVoice();
+
   activeChatId = id;
   conversationHistory = [...chat.messages];
   messagesBox.innerHTML = "";
@@ -335,7 +349,10 @@ function loadChat(id) {
 
   conversationHistory.forEach(message => {
     addMessage(message.role, message.content);
-    if (message.role === "assistant") lastAssistantReply = message.content;
+
+    if (message.role === "assistant") {
+      lastAssistantReply = message.content;
+    }
   });
 
   renderHistory();
@@ -346,25 +363,59 @@ function loadChat(id) {
 function newChat() {
   if (conversationHistory.length) saveCurrentChat();
 
-  if (recognition && isListening) {
-    try { recognition.stop(); } catch (error) {}
-  }
+  stopVoice();
 
   activeChatId = createId();
   conversationHistory = [];
   messagesBox.innerHTML = "";
   lastAssistantReply = "";
+
   showWelcome();
   renderHistory();
+
   input.value = "";
   input.style.height = "auto";
   voiceStatus.textContent = "";
 
-  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  if ("speechSynthesis" in window) {
+    window.speechSynthesis.cancel();
+  }
 
   $("sidebar").classList.remove("open");
   input.focus();
 }
+
+/* Ses ayarları */
+
+function loadSettings() {
+  let settings = {};
+
+  try {
+    settings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+  } catch (error) {
+    settings = {};
+  }
+
+  voiceEnabled = settings.voiceEnabled !== false;
+
+  $("voiceSetting").value = voiceEnabled ? "on" : "off";
+  $("languageSetting").value = settings.language || "tr-TR";
+
+  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
+}
+
+function saveSettings() {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+      voiceEnabled: voiceEnabled,
+      language: $("languageSetting").value
+    }));
+  } catch (error) {
+    console.warn("Ses ayarları kaydedilemedi.", error);
+  }
+}
+
+/* Sesli yanıt */
 
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
@@ -380,29 +431,33 @@ function speakReply(text) {
   if (!voiceEnabled || !text) return;
 
   if (!("speechSynthesis" in window)) {
-    voiceStatus.textContent = "Bu tarayıcı sesli yanıtı desteklemiyor.";
+    voiceStatus.textContent = "Tarayıcın sesli yanıtı desteklemiyor.";
     return;
   }
 
   try {
     const synth = window.speechSynthesis;
+
     synth.cancel();
     loadVoices();
     synth.resume();
 
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = $("languageSetting").value;
+    const language = $("languageSetting").value;
+
+    utterance.lang = language;
     utterance.rate = 0.95;
     utterance.pitch = 1;
     utterance.volume = 1;
 
     const selectedVoice = availableVoices.find(voice =>
-      voice.lang && voice.lang.toLowerCase().startsWith(
-        utterance.lang.slice(0,2).toLowerCase()
-      )
+      voice.lang &&
+      voice.lang.toLowerCase().startsWith(language.slice(0,2).toLowerCase())
     );
 
-    if (selectedVoice) utterance.voice = selectedVoice;
+    if (selectedVoice) {
+      utterance.voice = selectedVoice;
+    }
 
     utterance.onstart = () => {
       voiceStatus.textContent = "ZEYDAL AI konuşuyor...";
@@ -414,36 +469,43 @@ function speakReply(text) {
 
     utterance.onerror = event => {
       console.error("Seslendirme hatası:", event.error);
-      voiceStatus.textContent = "Seslendirme başlatılamadı.";
+      voiceStatus.textContent = "Sesli yanıt başlatılamadı.";
     };
 
     synth.speak(utterance);
 
   } catch (error) {
-    console.error("Seslendirme başlatılamadı:", error);
-    voiceStatus.textContent = "Seslendirme sırasında bir hata oluştu.";
+    console.error("Seslendirme hatası:", error);
+    voiceStatus.textContent = "Seslendirme sırasında hata oluştu.";
   }
 }
 
 /* Oturum kontrolü */
+
 async function checkLogin() {
   const auth = window.ZEYDAL_AUTH;
 
   if (!auth || typeof auth.request !== "function") {
     sessionReady = false;
-    voiceStatus.textContent = "Giriş sistemi yüklenemedi. auth.js dosyasını kontrol et.";
+    voiceStatus.textContent =
+      "Giriş sistemi yüklenemedi. auth.js dosyasını kontrol et.";
+
     sendButton.disabled = true;
     input.disabled = true;
     voiceButton.disabled = true;
+
     return false;
   }
 
   if (!localStorage.getItem(SESSION_KEY)) {
     sessionReady = false;
-    voiceStatus.textContent = "Sohbet etmek için önce ZEYDAL AI hesabına giriş yapmalısın.";
+    voiceStatus.textContent =
+      "Sohbet etmek için önce ZEYDAL AI hesabına giriş yapmalısın.";
+
     sendButton.disabled = true;
     input.disabled = true;
     voiceButton.disabled = true;
+
     return false;
   }
 
@@ -458,6 +520,7 @@ async function checkLogin() {
     sessionReady = true;
 
     const email = sessionUser.email || "Kullanıcı";
+
     $("profileName").textContent = email;
     $("profileName").title = email;
     $("userAvatar").textContent = email.charAt(0).toUpperCase();
@@ -484,7 +547,8 @@ async function checkLogin() {
   }
 }
 
-/* Mesaj gönderme */
+/* Mesaj gönderme ve AI cevabı */
+
 async function sendMessage(message) {
   message = message.trim();
 
@@ -495,10 +559,14 @@ async function sendMessage(message) {
     return;
   }
 
-  if (!activeChatId) activeChatId = createId();
+  if (!activeChatId) {
+    activeChatId = createId();
+  }
 
   busy = true;
   sendButton.disabled = true;
+  voiceButton.disabled = true;
+
   input.value = "";
   input.style.height = "auto";
 
@@ -546,7 +614,10 @@ async function sendMessage(message) {
     addMessage("assistant", reply);
     saveCurrentChat();
 
-    if (voiceEnabled) speakReply(reply);
+    /* AI cevabını otomatik seslendir */
+    if (voiceEnabled) {
+      speakReply(reply);
+    }
 
   } catch (error) {
     console.error("ZEYDAL AI:", error);
@@ -556,7 +627,8 @@ async function sendMessage(message) {
 
     addMessage(
       "assistant",
-      "Şu anda cevap oluştururken bir sorun yaşadım.\n\nHata: " + errorMessage
+      "Şu anda cevap oluştururken bir sorun yaşadım.\n\nHata: " +
+      errorMessage
     );
 
     saveCurrentChat();
@@ -564,13 +636,20 @@ async function sendMessage(message) {
   } finally {
     busy = false;
     sendButton.disabled = !sessionReady;
+    voiceButton.disabled = !sessionReady;
   }
 }
 
-/* Mikrofon ve konuşmayı yazıya çevirme */
+/* Mikrofon ve otomatik gönderme */
+
 function startVoice() {
   if (!sessionReady) {
     voiceStatus.textContent = "Sesli sohbet için önce giriş yapmalısın.";
+    return;
+  }
+
+  if (busy) {
+    voiceStatus.textContent = "ZEYDAL AI şu anda cevap hazırlıyor.";
     return;
   }
 
@@ -588,6 +667,8 @@ function startVoice() {
   if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
+
+  manuallyStopped = false;
 
   recognition = new SpeechRecognition();
   recognition.lang = $("languageSetting").value;
@@ -617,12 +698,14 @@ function startVoice() {
       }
     }
 
-    input.value = (finalTranscript + interimTranscript).trim();
+    const currentText = (finalTranscript + interimTranscript).trim();
+
+    input.value = currentText;
     input.style.height = "auto";
     input.style.height = Math.min(input.scrollHeight, 150) + "px";
 
-    if (input.value) {
-      voiceStatus.textContent = "Konuşman yazıya çevriliyor...";
+    if (currentText) {
+      voiceStatus.textContent = "Konuşman algılanıyor...";
     }
   };
 
@@ -645,10 +728,20 @@ function startVoice() {
     voiceButton.classList.remove("listening");
     voiceButton.textContent = "🎙";
 
-    if (input.value.trim()) {
-      voiceStatus.textContent = "Konuşman yazıya çevrildi. Göndermek için ➤ tuşuna bas.";
-    } else if (!voiceStatus.textContent.startsWith("Mikrofon hatası")) {
-      voiceStatus.textContent = "";
+    const spokenText = input.value.trim();
+
+    if (manuallyStopped) {
+      manuallyStopped = false;
+      return;
+    }
+
+    if (spokenText && sessionReady && !busy) {
+      voiceStatus.textContent = "Konuşman gönderiliyor...";
+
+      /* Konuşma tamamlanınca otomatik gönder */
+      sendMessage(spokenText);
+    } else if (!spokenText) {
+      voiceStatus.textContent = "Seni duyamadım. Tekrar deneyebilirsin.";
     }
   };
 
@@ -656,12 +749,15 @@ function startVoice() {
     recognition.start();
   } catch (error) {
     console.error("Mikrofon başlatılamadı:", error);
-    voiceStatus.textContent = "Mikrofon başlatılamadı. Biraz sonra tekrar dene.";
+    voiceStatus.textContent =
+      "Mikrofon başlatılamadı. Biraz sonra tekrar dene.";
   }
 }
 
 function stopVoice() {
-  if (recognition) {
+  manuallyStopped = true;
+
+  if (recognition && isListening) {
     try {
       recognition.stop();
     } catch (error) {
@@ -674,7 +770,8 @@ function stopVoice() {
   voiceButton.textContent = "🎙";
 }
 
-/* Mesaj gönderme */
+/* Mesaj kutusu */
+
 sendButton.addEventListener("click", () => {
   sendMessage(input.value);
 });
@@ -692,17 +789,24 @@ input.addEventListener("input", () => {
 });
 
 /* Mikrofon */
+
 voiceButton.addEventListener("click", startVoice);
 
-/* Hoparlör */
+/* Sesli yanıt düğmesi */
+
 speakButton.addEventListener("click", () => {
   voiceEnabled = !voiceEnabled;
 
-  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
   $("voiceSetting").value = voiceEnabled ? "on" : "off";
+  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
+
+  saveSettings();
 
   if (!voiceEnabled) {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
     voiceStatus.textContent = "Sesli yanıt kapatıldı.";
     return;
   }
@@ -710,24 +814,46 @@ speakButton.addEventListener("click", () => {
   if (lastAssistantReply) {
     speakReply(lastAssistantReply);
   } else {
-    voiceStatus.textContent = "Sesli yanıt açıldı. Yeni bir mesaj gönder.";
+    voiceStatus.textContent =
+      "Sesli yanıt açıldı. Yeni bir mesaj gönder.";
   }
 });
 
-/* Ses ayarı */
+/* Ayarlardan sesli yanıt */
+
 $("voiceSetting").addEventListener("change", event => {
   voiceEnabled = event.target.value === "on";
-  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
 
-  if (!voiceEnabled && "speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
+  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
+  saveSettings();
+
+  if (!voiceEnabled) {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+
     voiceStatus.textContent = "Sesli yanıt kapatıldı.";
   } else {
     voiceStatus.textContent = "Sesli yanıt açıldı.";
+
+    if (lastAssistantReply) {
+      speakReply(lastAssistantReply);
+    }
   }
 });
 
+/* Konuşma dili */
+
+$("languageSetting").addEventListener("change", () => {
+  saveSettings();
+
+  voiceStatus.textContent =
+    "Konuşma dili güncellendi: " +
+    $("languageSetting").selectedOptions[0].textContent;
+});
+
 /* Öneriler */
+
 document.querySelectorAll(".suggestion").forEach(button => {
   button.addEventListener("click", () => {
     sendMessage(button.dataset.prompt);
@@ -735,6 +861,7 @@ document.querySelectorAll(".suggestion").forEach(button => {
 });
 
 /* Sohbet ve menü */
+
 $("newChat").addEventListener("click", newChat);
 $("newChatTop").addEventListener("click", newChat);
 
@@ -757,7 +884,9 @@ $("settingsOverlay").addEventListener("click", event => {
 });
 
 $("clearHistory").addEventListener("click", () => {
-  if (!confirm("Bütün sohbet geçmişini silmek istiyor musun?")) return;
+  if (!confirm("Bütün sohbet geçmişini silmek istiyor musun?")) {
+    return;
+  }
 
   chats = [];
   conversationHistory = [];
@@ -776,22 +905,25 @@ $("clearHistory").addEventListener("click", () => {
 });
 
 /* Başlangıç */
+
 async function init() {
   activeChatId = createId();
 
   try {
     chats = JSON.parse(localStorage.getItem("zeydal_chats") || "[]");
-    if (!Array.isArray(chats)) chats = [];
+
+    if (!Array.isArray(chats)) {
+      chats = [];
+    }
   } catch {
     chats = [];
   }
 
   renderHistory();
   showWelcome();
-  loadVoices();
 
-  voiceEnabled = $("voiceSetting").value === "on";
-  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
+  loadVoices();
+  loadSettings();
 
   await checkLogin();
 }
