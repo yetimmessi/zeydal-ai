@@ -5,12 +5,10 @@
   // ==========================================
   // ZEYDAL AI - SESLİ ASİSTAN
   // Genel sürüm
+  // Yazılı sohbetle aynı API altyapısı
   // ==========================================
 
   const SYSTEM_NAME = "ZEYDAL AI";
-
-  const CHAT_API_URL =
-    "https://zeydal-api.zeydal-dev.workers.dev/api/chat";
 
   const button = document.getElementById("zeydal-voice-toggle");
   const statusElement = document.getElementById("zeydal-voice-status");
@@ -25,25 +23,29 @@
     window.webkitSpeechRecognition;
 
   let recognition = null;
+
   let active = false;
   let listening = false;
   let speaking = false;
   let busy = false;
-  let recognitionShouldRestart = false;
+  let shouldRestart = false;
+  let restartTimer = null;
 
   const conversationHistory = [];
 
+  let conversationId =
+    window.currentConversationId ||
+    window.conversationId ||
+    null;
+
   // ==========================================
-  // OLAYLAR VE ARAYÜZ
+  // OLAYLAR
   // ==========================================
 
   function notify(type, detail = {}) {
     window.dispatchEvent(
       new CustomEvent("zeydal:voice", {
-        detail: {
-          type,
-          ...detail
-        }
+        detail: { type, ...detail }
       })
     );
   }
@@ -58,10 +60,148 @@
       statusElement.textContent = message;
     }
 
-    notify("status", {
-      status,
-      message
-    });
+    notify("status", { status, message });
+  }
+
+  // ==========================================
+  // API CEVABINI OKU
+  // ==========================================
+
+  function extractReply(result) {
+    if (!result) return "";
+
+    if (typeof result === "string") {
+      return result;
+    }
+
+    return (
+      result.reply ||
+      result.data?.reply ||
+      result.response ||
+      result.text ||
+      result.data?.text ||
+      result.result?.reply ||
+      result.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("") ||
+      ""
+    );
+  }
+
+  // ==========================================
+  // ZEYDAL AI API BAĞLANTISI
+  // Yazılı sohbetle aynı kimlik doğrulama
+  // ==========================================
+
+  async function sendToZeydal(message) {
+    if (!active || busy) return;
+
+    busy = true;
+
+    // AI cevap verirken mikrofon dinlemesin.
+    stopRecognition();
+
+    setButton("⏳", true);
+    setStatus("thinking", "ZEYDAL AI düşünüyor...");
+
+    try {
+      const auth = window.ZEYDAL_AUTH;
+
+      if (!auth || typeof auth.request !== "function") {
+        throw new Error(
+          "ZEYDAL AI API bağlantısı bulunamadı. auth.js dosyasını kontrol edin."
+        );
+      }
+
+      conversationHistory.push({
+        role: "user",
+        content: message
+      });
+
+      const payload = {
+        message: message,
+        history: conversationHistory.slice(-12)
+      };
+
+      if (conversationId) {
+        payload.conversation_id = conversationId;
+      }
+
+      const result = await auth.request("chat", payload);
+
+      if (!active) return;
+
+      if (result?.success === false) {
+        throw new Error(
+          result.error?.message ||
+          result.error ||
+          result.message ||
+          "ZEYDAL AI isteği başarısız oldu."
+        );
+      }
+
+      const reply = extractReply(result);
+
+      if (!reply || typeof reply !== "string") {
+        throw new Error(
+          "ZEYDAL AI geçerli bir cevap döndürmedi."
+        );
+      }
+
+      conversationHistory.push({
+        role: "assistant",
+        content: reply
+      });
+
+      // Kullanıcı arayüzüne AI cevabını bildir.
+      notify("assistant-text", {
+        text: reply
+      });
+
+      // Diğer uygulama bileşenlerinin de kullanabilmesi için.
+      window.dispatchEvent(
+        new CustomEvent("zeydal:assistant-reply", {
+          detail: { text: reply, source: "voice" }
+        })
+      );
+
+      await speakReply(reply);
+
+    } catch (error) {
+      console.error(
+        SYSTEM_NAME + " API hatası:",
+        error
+      );
+
+      notify("error", {
+        message: error.message
+      });
+
+      busy = false;
+
+      if (active) {
+        setButton("🎙️", false);
+        setStatus("error", error.message);
+        scheduleRestart();
+      }
+    }
+  }
+
+  // ==========================================
+  // MİKROFONU DURDUR
+  // ==========================================
+
+  function stopRecognition() {
+    if (!recognition || !listening) return;
+
+    try {
+      recognition.stop();
+    } catch (error) {
+      console.warn(
+        SYSTEM_NAME + ": Mikrofon durdurulamadı.",
+        error
+      );
+    }
   }
 
   // ==========================================
@@ -73,14 +213,13 @@
 
     if (!SpeechRecognition) {
       alert(
-        "Tarayıcınız ses tanımayı desteklemiyor. " +
-        "Android telefonda Chrome kullanmayı deneyin."
+        "Tarayıcınız ses tanımayı desteklemiyor. Chrome kullanmayı deneyin."
       );
       return;
     }
 
     if (!window.speechSynthesis) {
-      alert("Tarayıcınız seslendirme özelliğini desteklemiyor.");
+      alert("Tarayıcınız seslendirmeyi desteklemiyor.");
       return;
     }
 
@@ -88,14 +227,14 @@
     busy = false;
     speaking = false;
     listening = false;
-    recognitionShouldRestart = true;
+    shouldRestart = true;
 
     conversationHistory.length = 0;
 
     recognition = new SpeechRecognition();
 
     recognition.lang = "tr-TR";
-    recognition.continuous = true;
+    recognition.continuous = false;
     recognition.interimResults = false;
     recognition.maxAlternatives = 1;
 
@@ -109,25 +248,25 @@
     };
 
     recognition.onresult = async (event) => {
-      for (
-        let i = event.resultIndex;
-        i < event.results.length;
-        i++
-      ) {
-        if (!event.results[i].isFinal) continue;
+      if (!active || busy) return;
 
-        const transcript =
-          event.results[i][0].transcript.trim();
+      const result =
+        event.results[event.results.length - 1];
 
-        if (!transcript || !active || busy) continue;
+      if (!result || !result.isFinal) return;
 
-        // Kullanıcının söylediğini ekrana yaz.
-        notify("user-transcription", {
-          text: transcript
-        });
+      const transcript =
+        result[0].transcript.trim();
 
-        await sendToZeydal(transcript);
-      }
+      if (!transcript) return;
+
+      notify("user-transcription", {
+        text: transcript
+      });
+
+      setStatus("sending", "Mesajın gönderiliyor...");
+
+      await sendToZeydal(transcript);
     };
 
     recognition.onerror = (event) => {
@@ -136,14 +275,17 @@
         event.error
       );
 
-      if (event.error === "not-allowed") {
+      if (event.error === "not-allowed" ||
+          event.error === "service-not-allowed") {
         notify("error", {
           message: "Mikrofon izni verilmedi."
         });
 
         stopVoice();
 
-        alert("Lütfen tarayıcı ayarlarından mikrofon izni verin.");
+        alert(
+          "Lütfen tarayıcı ayarlarından mikrofon izni verin."
+        );
         return;
       }
 
@@ -153,51 +295,40 @@
         });
 
         stopVoice();
+        return;
+      }
+
+      if (event.error === "network") {
+        setStatus(
+          "error",
+          "Ses tanıma bağlantısı kesildi."
+        );
       }
     };
 
     recognition.onend = () => {
       listening = false;
 
-      if (
-        active &&
-        recognitionShouldRestart &&
-        !busy &&
-        !speaking
-      ) {
-        restartRecognition();
+      if (active && shouldRestart && !busy && !speaking) {
+        scheduleRestart();
       }
     };
 
-    try {
-      setButton("⏳", true);
-      setStatus("connecting", "Mikrofon açılıyor...");
-
-      recognition.start();
-
-    } catch (error) {
-      console.error(error);
-      stopVoice();
-
-      alert(
-        "ZEYDAL AI mikrofonu başlatamadı: " +
-        error.message
-      );
-    }
+    startRecognition();
   }
 
   // ==========================================
-  // DİNLEMEYİ YENİDEN BAŞLAT
+  // MİKROFONU BAŞLATMA YARDIMCISI
   // ==========================================
 
-  function restartRecognition() {
+  function startRecognition() {
     if (
       !active ||
+      !recognition ||
+      listening ||
       busy ||
       speaking ||
-      listening ||
-      !recognition ||
-      !recognitionShouldRestart
+      !shouldRestart
     ) {
       return;
     }
@@ -206,104 +337,58 @@
       recognition.start();
     } catch (error) {
       console.warn(
-        SYSTEM_NAME + ": Dinleme yeniden başlatılamadı.",
+        SYSTEM_NAME + ": Mikrofon başlatılamadı.",
         error
       );
+
+      scheduleRestart();
     }
   }
 
   // ==========================================
-  // API BAĞLANTISI
+  // DİNLEMEYİ GÜVENLİ ŞEKİLDE YENİDEN BAŞLAT
   // ==========================================
 
-  async function sendToZeydal(message) {
-    if (!active || busy) return;
-
-    busy = true;
-
-    setButton("⏳", true);
-    setStatus("thinking", "ZEYDAL AI düşünüyor...");
-
-    try {
-      conversationHistory.push({
-        role: "user",
-        content: message
-      });
-
-      const response = await fetch(CHAT_API_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          messages: conversationHistory.slice(-12)
-        })
-      });
-
-      let result;
-
-      try {
-        result = await response.json();
-      } catch {
-        throw new Error("Sunucudan geçerli yanıt alınamadı.");
-      }
-
-      if (!response.ok) {
-        throw new Error(
-          result.error?.message ||
-          result.error ||
-          result.message ||
-          "API bağlantı hatası."
-        );
-      }
-
-      const reply =
-        result.reply ||
-        result.data?.reply ||
-        result.response ||
-        result.text ||
-        result.data?.text ||
-        result.candidates?.[0]?.content?.parts
-          ?.map(part => part.text || "")
-          .join("") ||
-        "";
-
-      if (!reply || typeof reply !== "string") {
-        throw new Error("ZEYDAL AI geçerli bir cevap vermedi.");
-      }
-
-      conversationHistory.push({
-        role: "assistant",
-        content: reply
-      });
-
-      // Cevabı sohbet ekranına gönder.
-      notify("assistant-text", {
-        text: reply
-      });
-
-      // Cevabı seslendir.
-      await speakReply(reply);
-
-    } catch (error) {
-      console.error(SYSTEM_NAME + " API hatası:", error);
-
-      notify("error", {
-        message: error.message
-      });
-
-      busy = false;
-
-      if (active) {
-        setButton("🎙️", false);
-        setStatus("listening", "Seni dinliyorum...");
-        restartRecognition();
-      }
+  function scheduleRestart() {
+    if (!active || !shouldRestart || busy || speaking) {
+      return;
     }
+
+    clearTimeout(restartTimer);
+
+    restartTimer = setTimeout(() => {
+      if (
+        active &&
+        shouldRestart &&
+        !busy &&
+        !speaking &&
+        !listening
+      ) {
+        startRecognition();
+      }
+    }, 500);
   }
 
   // ==========================================
-  // CEVABI SESLENDİR
+  // TÜRKÇE SESİ BUL
+  // ==========================================
+
+  function getTurkishVoice() {
+    const voices = window.speechSynthesis.getVoices();
+
+    return (
+      voices.find(voice =>
+        voice.lang.toLowerCase() === "tr-tr"
+      ) ||
+      voices.find(voice =>
+        voice.lang.toLowerCase().startsWith("tr")
+      ) ||
+      null
+    );
+  }
+
+  // ==========================================
+  // ZEYDAL AI CEVABINI SESLENDİR
   // ==========================================
 
   function speakReply(text) {
@@ -316,13 +401,7 @@
 
       speaking = true;
 
-      if (recognition && listening) {
-        try {
-          recognition.stop();
-        } catch (_) {}
-      }
-
-      listening = false;
+      stopRecognition();
 
       window.speechSynthesis.cancel();
 
@@ -334,53 +413,49 @@
       utterance.pitch = 1;
       utterance.volume = 1;
 
-      const voices = window.speechSynthesis.getVoices();
+      const voice = getTurkishVoice();
 
-      const turkishVoice = voices.find(voice =>
-        voice.lang.toLowerCase().startsWith("tr")
-      );
+      if (voice) {
+        utterance.voice = voice;
+      }
 
-      if (turkishVoice) {
-        utterance.voice = turkishVoice;
+      let finished = false;
+
+      function finishSpeaking() {
+        if (finished) return;
+
+        finished = true;
+        speaking = false;
+        busy = false;
+
+        if (active) {
+          setButton("🎙️", false);
+          setStatus("listening", "Seni dinliyorum...");
+          scheduleRestart();
+        }
+
+        resolve();
       }
 
       utterance.onstart = () => {
         if (!active) return;
 
         setButton("🔊", false);
-        setStatus("speaking", "ZEYDAL AI konuşuyor...");
+        setStatus(
+          "speaking",
+          "ZEYDAL AI konuşuyor..."
+        );
       };
 
-      utterance.onend = () => {
-        speaking = false;
-        busy = false;
-        resolve();
-
-        if (active) {
-          setButton("🎙️", false);
-          setStatus("listening", "Seni dinliyorum...");
-
-          setTimeout(() => {
-            restartRecognition();
-          }, 300);
-        }
-      };
+      utterance.onend = finishSpeaking;
 
       utterance.onerror = (event) => {
         console.error(
           SYSTEM_NAME + " seslendirme hatası:",
-          event
+          event.error
         );
 
-        speaking = false;
-        busy = false;
-        resolve();
-
-        if (active) {
-          setButton("🎙️", false);
-          setStatus("listening", "Seni dinliyorum...");
-          restartRecognition();
-        }
+        finishSpeaking();
       };
 
       window.speechSynthesis.speak(utterance);
@@ -398,11 +473,15 @@
     listening = false;
     speaking = false;
     busy = false;
-    recognitionShouldRestart = false;
+    shouldRestart = false;
+
+    clearTimeout(restartTimer);
 
     if (recognition) {
       try {
         recognition.onend = null;
+        recognition.onerror = null;
+        recognition.onresult = null;
         recognition.stop();
       } catch (_) {}
 
@@ -414,7 +493,11 @@
     }
 
     setButton("🎙️", false);
-    setStatus("disconnected", "Sesli görüşme sona erdi.");
+
+    setStatus(
+      "disconnected",
+      "Sesli görüşme sona erdi."
+    );
 
     notify("disconnected");
 
@@ -434,6 +517,16 @@
       startVoice();
     }
   });
+
+  // ==========================================
+  // TÜRKÇE SESLER YÜKLENDİĞİNDE HAZIR OL
+  // ==========================================
+
+  if (window.speechSynthesis) {
+    window.speechSynthesis.onvoiceschanged = () => {
+      getTurkishVoice();
+    };
+  }
 
   console.log(
     SYSTEM_NAME + ": Sesli asistan hazır."
