@@ -236,6 +236,10 @@ let availableVoices = [];
 let sessionReady = false;
 let sessionUser = null;
 let manuallyStopped = false;
+let voiceFinalTranscript = "";
+let voiceInterimTranscript = "";
+let voiceError = false;
+let voiceSending = false;
 
 /* Genel yardımcılar */
 
@@ -440,7 +444,6 @@ function speakReply(text) {
 
     synth.cancel();
     loadVoices();
-    synth.resume();
 
     const utterance = new SpeechSynthesisUtterance(text);
     const language = $("languageSetting").value;
@@ -550,7 +553,7 @@ async function checkLogin() {
 /* Mesaj gönderme ve AI cevabı */
 
 async function sendMessage(message) {
-  message = message.trim();
+  message = String(message || "").trim();
 
   if (!message || busy) return;
 
@@ -614,7 +617,6 @@ async function sendMessage(message) {
     addMessage("assistant", reply);
     saveCurrentChat();
 
-    /* AI cevabını otomatik seslendir */
     if (voiceEnabled) {
       speakReply(reply);
     }
@@ -648,7 +650,7 @@ function startVoice() {
     return;
   }
 
-  if (busy) {
+  if (busy || voiceSending) {
     voiceStatus.textContent = "ZEYDAL AI şu anda cevap hazırlıyor.";
     return;
   }
@@ -669,14 +671,17 @@ function startVoice() {
   }
 
   manuallyStopped = false;
+  voiceFinalTranscript = "";
+  voiceInterimTranscript = "";
+  voiceError = false;
+
+  input.value = "";
 
   recognition = new SpeechRecognition();
   recognition.lang = $("languageSetting").value;
   recognition.continuous = false;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
-
-  let finalTranscript = "";
 
   recognition.onstart = () => {
     isListening = true;
@@ -686,23 +691,24 @@ function startVoice() {
   };
 
   recognition.onresult = event => {
-    let interimTranscript = "";
-
     for (let i = event.resultIndex; i < event.results.length; i++) {
       const transcript = event.results[i][0].transcript;
 
       if (event.results[i].isFinal) {
-        finalTranscript += transcript + " ";
+        voiceFinalTranscript += transcript + " ";
       } else {
-        interimTranscript += transcript;
+        voiceInterimTranscript = transcript;
       }
     }
 
-    const currentText = (finalTranscript + interimTranscript).trim();
+    const currentText = (
+      voiceFinalTranscript + voiceInterimTranscript
+    ).trim();
 
     input.value = currentText;
     input.style.height = "auto";
-    input.style.height = Math.min(input.scrollHeight, 150) + "px";
+    input.style.height =
+      Math.min(input.scrollHeight, 150) + "px";
 
     if (currentText) {
       voiceStatus.textContent = "Konuşman algılanıyor...";
@@ -710,38 +716,69 @@ function startVoice() {
   };
 
   recognition.onerror = event => {
+    voiceError = true;
+
     console.error("Mikrofon hatası:", event.error);
 
-    const messages = {
+    const errorMessages = {
       "not-allowed": "Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver.",
       "no-speech": "Ses algılanmadı. Tekrar deneyebilirsin.",
       "audio-capture": "Mikrofon bulunamadı.",
-      "network": "Ses tanıma için ağ bağlantısı gerekli."
+      "network": "Ses tanıma için internet bağlantısı gerekli."
     };
 
     voiceStatus.textContent =
-      messages[event.error] || "Mikrofon hatası: " + event.error;
+      errorMessages[event.error] ||
+      "Mikrofon hatası: " + event.error;
   };
 
-  recognition.onend = () => {
+  recognition.onend = async () => {
     isListening = false;
     voiceButton.classList.remove("listening");
     voiceButton.textContent = "🎙";
-
-    const spokenText = input.value.trim();
 
     if (manuallyStopped) {
       manuallyStopped = false;
       return;
     }
 
-    if (spokenText && sessionReady && !busy) {
-      voiceStatus.textContent = "Konuşman gönderiliyor...";
+    if (voiceError && !voiceFinalTranscript.trim()) {
+      return;
+    }
 
-      /* Konuşma tamamlanınca otomatik gönder */
-      sendMessage(spokenText);
-    } else if (!spokenText) {
-      voiceStatus.textContent = "Seni duyamadım. Tekrar deneyebilirsin.";
+    // Tarayıcının son konuşma sonucunu tamamlamasını bekle.
+    await new Promise(resolve => setTimeout(resolve, 400));
+
+    const spokenText = (
+      voiceFinalTranscript + " " + voiceInterimTranscript
+    ).trim() || input.value.trim();
+
+    if (!spokenText) {
+      voiceStatus.textContent =
+        "Seni duyamadım. Tekrar deneyebilirsin.";
+      return;
+    }
+
+    if (!sessionReady) {
+      voiceStatus.textContent =
+        "Oturum doğrulanamadı. Yeniden giriş yap.";
+      return;
+    }
+
+    if (busy || voiceSending) {
+      voiceStatus.textContent =
+        "Önce devam eden işlemin tamamlanmasını bekle.";
+      return;
+    }
+
+    voiceSending = true;
+    input.value = spokenText;
+    voiceStatus.textContent = "Konuşman gönderiliyor...";
+
+    try {
+      await sendMessage(spokenText);
+    } finally {
+      voiceSending = false;
     }
   };
 
@@ -749,6 +786,11 @@ function startVoice() {
     recognition.start();
   } catch (error) {
     console.error("Mikrofon başlatılamadı:", error);
+
+    isListening = false;
+    voiceButton.classList.remove("listening");
+    voiceButton.textContent = "🎙";
+
     voiceStatus.textContent =
       "Mikrofon başlatılamadı. Biraz sonra tekrar dene.";
   }
