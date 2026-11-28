@@ -36,7 +36,7 @@ button{cursor:pointer}
 .side-link:hover{background:var(--panel2)}
 .user-profile{display:flex;align-items:center;gap:10px;padding:15px 8px 0}
 .avatar{width:36px;height:36px;border-radius:50%}
-.profile-name{font-size:13px}
+.profile-name{font-size:13px;max-width:185px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .profile-label{color:var(--muted);font-size:11px;margin-top:4px}
 .main{flex:1;display:flex;flex-direction:column;min-width:0;position:relative}
 .topbar{height:66px;min-height:66px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 25px}
@@ -76,6 +76,7 @@ button{cursor:pointer}
 @keyframes pulse{50%{box-shadow:0 0 0 7px #d9344d30}}
 .send-button{background:var(--blue2);color:white;border:0;border-radius:10px;width:38px;height:38px;min-width:38px;font-size:17px}
 .send-button:hover{background:var(--blue)}
+.send-button:disabled{opacity:.5;cursor:not-allowed}
 .composer-hint{max-width:820px;margin:10px auto 0;text-align:center;color:#66758e;font-size:10px}
 .voice-status{text-align:center;color:var(--blue);font-size:12px;min-height:17px;margin-bottom:7px}
 .settings-overlay{position:fixed;inset:0;background:#0009;display:none;justify-content:flex-end;z-index:30}
@@ -200,11 +201,13 @@ button{cursor:pointer}
   </div>
 </div>
 
+<!-- Giriş sistemi -->
+<script src="./auth.js"></script>
+
 <script>
 (() => {
 "use strict";
 
-const API_URL = "https://zeydal-api.zeydal-dev.workers.dev/api/chat";
 const $ = id => document.getElementById(id);
 
 const input = $("messageInput");
@@ -215,9 +218,12 @@ const historyBox = $("history");
 const voiceButton = $("voiceButton");
 const voiceStatus = $("voiceStatus");
 const speakButton = $("speakButton");
+const sendButton = $("sendButton");
 
 const SpeechRecognition =
   window.SpeechRecognition || window.webkitSpeechRecognition;
+
+const SESSION_KEY = "zeydal_ai_session";
 
 let conversationHistory = [];
 let chats = [];
@@ -229,6 +235,8 @@ let isListening = false;
 let lastAssistantReply = "";
 let speechUnlocked = false;
 let availableVoices = [];
+let sessionReady = false;
+let sessionUser = null;
 
 function createId() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2,7);
@@ -356,23 +364,6 @@ function newChat() {
   input.focus();
 }
 
-function extractReply(data) {
-  if (typeof data === "string") return data;
-  if (!data || typeof data !== "object") return "";
-
-  return data.reply ||
-    data.data?.reply ||
-    data.response ||
-    data.text ||
-    data.data?.text ||
-    data.candidates?.[0]?.content?.parts?.[0]?.text ||
-    "";
-}
-
-/*
-  Mobil Chrome için seslendirme hazırlığı.
-  Bu fonksiyon kullanıcı düğmeye bastığında çağrılır.
-*/
 function unlockSpeech() {
   if (!("speechSynthesis" in window)) return;
 
@@ -406,8 +397,6 @@ function speakReply(text) {
     const synth = window.speechSynthesis;
     synth.cancel();
     loadVoices();
-
-    // Android Chrome bazen uzun beklemede kalan konuşmayı durdurabilir.
     synth.resume();
 
     const utterance = new SpeechSynthesisUtterance(text);
@@ -435,10 +424,8 @@ function speakReply(text) {
       voiceStatus.textContent = "Seslendirme başlatılamadı. Telefonun ses ayarlarını kontrol et.";
     };
 
-    // Konuşma metnini kuyruğa ekle.
     synth.speak(utterance);
 
-    // Bazı Android cihazlarda speak çağrısını tekrar sürdürmek gerekir.
     setTimeout(() => {
       if (synth.paused) synth.resume();
     }, 250);
@@ -449,42 +436,116 @@ function speakReply(text) {
   }
 }
 
+/* Oturum kontrolü */
+async function checkLogin() {
+  const auth = window.ZEYDAL_AUTH;
+
+  if (!auth || typeof auth.request !== "function") {
+    sessionReady = false;
+    voiceStatus.textContent = "Giriş sistemi yüklenemedi. auth.js dosyasını kontrol et.";
+    sendButton.disabled = true;
+    input.disabled = true;
+    return false;
+  }
+
+  if (!localStorage.getItem(SESSION_KEY)) {
+    sessionReady = false;
+    voiceStatus.textContent = "Sohbet etmek için önce ZEYDAL AI hesabına giriş yapmalısın.";
+    sendButton.disabled = true;
+    input.disabled = true;
+    return false;
+  }
+
+  try {
+    const result = await auth.request("check-session");
+
+    if (!result || result.success !== true || !result.user) {
+      throw new Error("Oturum doğrulanamadı.");
+    }
+
+    sessionUser = result.user;
+    sessionReady = true;
+
+    const email = sessionUser.email || "Kullanıcı";
+    $("profileName").textContent = email;
+    $("profileName").title = email;
+    $("userAvatar").textContent = email.charAt(0).toUpperCase();
+
+    sendButton.disabled = false;
+    input.disabled = false;
+    voiceStatus.textContent = "";
+
+    return true;
+
+  } catch (error) {
+    console.error("Oturum kontrolü:", error);
+
+    sessionReady = false;
+    sendButton.disabled = true;
+    input.disabled = true;
+
+    voiceStatus.textContent =
+      "Oturumun geçersiz veya süresi dolmuş. Lütfen yeniden giriş yap.";
+
+    return false;
+  }
+}
+
+/* Sohbet gönderme */
 async function sendMessage(message) {
   message = message.trim();
+
   if (!message || busy) return;
 
-  // Kullanıcı etkileşimi sırasında ses sistemini hazırla.
+  if (!sessionReady) {
+    voiceStatus.textContent =
+      "Önce giriş yapmalısın. Oturum kontrolü yapılmadan mesaj gönderilemez.";
+    return;
+  }
+
   unlockSpeech();
 
   if (!activeChatId) activeChatId = createId();
 
   busy = true;
+  sendButton.disabled = true;
   input.value = "";
   input.style.height = "auto";
 
-  conversationHistory.push({ role:"user", content:message });
+  conversationHistory.push({
+    role: "user",
+    content: message
+  });
+
   addMessage("user", message);
   showTyping();
 
   try {
-    const response = await fetch(API_URL, {
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({
-        messages:conversationHistory.slice(-12)
-      })
+    const history = conversationHistory
+      .slice(0, -1)
+      .slice(-12)
+      .map(item => ({
+        role: item.role === "assistant" ? "model" : "user",
+        parts: [{ text: item.content }]
+      }));
+
+    const result = await window.ZEYDAL_AUTH.request("chat", {
+      message: message,
+      history: history,
+      conversation_id: activeChatId
     });
 
-    if (!response.ok) {
-      throw new Error("API isteği başarısız: HTTP " + response.status);
+    const reply = result.reply || "";
+
+    if (!reply) {
+      throw new Error("API yanıtında cevap metni bulunamadı.");
     }
 
-    const data = await response.json();
-    const reply = extractReply(data);
+    conversationHistory.push({
+      role: "assistant",
+      content: reply
+    });
 
-    if (!reply) throw new Error("API yanıtında cevap metni bulunamadı.");
-
-    conversationHistory.push({ role:"assistant", content:reply });
     lastAssistantReply = reply;
 
     removeTyping();
@@ -499,19 +560,37 @@ async function sendMessage(message) {
     console.error("ZEYDAL AI:", error);
     removeTyping();
 
+    const errorMessage = error.message || "Bilinmeyen hata.";
+
     addMessage(
       "assistant",
-      "Şu anda cevap oluştururken bir sorun yaşadım. Lütfen tekrar dene.\n\nHata: " + error.message
+      "Şu anda cevap oluştururken bir sorun yaşadım.\n\nHata: " + errorMessage
     );
+
     saveCurrentChat();
+
+    if (
+      errorMessage.toLowerCase().includes("oturum") ||
+      errorMessage.toLowerCase().includes("giriş")
+    ) {
+      sessionReady = false;
+      input.disabled = true;
+    }
 
   } finally {
     busy = false;
+    sendButton.disabled = !sessionReady;
   }
 }
 
+/* Mikrofon */
 function startVoice() {
   unlockSpeech();
+
+  if (!sessionReady) {
+    voiceStatus.textContent = "Sesli sohbet için önce giriş yapmalısın.";
+    return;
+  }
 
   if (!SpeechRecognition) {
     voiceStatus.textContent =
@@ -567,6 +646,7 @@ function stopVoice() {
   if (recognition) {
     try { recognition.stop(); } catch (error) {}
   }
+
   isListening = false;
   voiceButton.classList.remove("listening");
   voiceStatus.textContent = "";
@@ -594,11 +674,7 @@ input.addEventListener("input", () => {
 /* Mikrofon */
 voiceButton.addEventListener("click", startVoice);
 
-/*
-  Hoparlör düğmesi:
-  Kapalıysa açar ve son cevabı okur.
-  Açıksa kapatır.
-*/
+/* Hoparlör */
 speakButton.addEventListener("click", () => {
   unlockSpeech();
   voiceEnabled = !voiceEnabled;
@@ -682,7 +758,7 @@ $("clearHistory").addEventListener("click", () => {
 });
 
 /* Başlangıç */
-function init() {
+async function init() {
   activeChatId = createId();
 
   try {
@@ -697,6 +773,8 @@ function init() {
   loadVoices();
 
   voiceEnabled = $("voiceSetting").value === "on";
+
+  await checkLogin();
 }
 
 init();
