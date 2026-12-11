@@ -204,6 +204,18 @@ button:disabled{opacity:.5;cursor:not-allowed}
   text-align:center;color:var(--blue);
   font-size:12px;min-height:17px;margin-bottom:7px;
 }
+.voice-test-button{
+  margin-top:12px;width:100%;padding:11px 12px;
+  border:1px solid #3988ff70;border-radius:9px;
+  background:#1766dc22;color:white;
+}
+.voice-test-button:hover{background:#1766dc45}
+.voice-diagnostic{
+  margin-top:10px;padding:10px;border-radius:8px;
+  background:#080d1a;color:#aebbd0;font-size:11px;
+  line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;
+  max-height:150px;overflow:auto;
+}
 
 .settings-overlay{
   position:fixed;inset:0;background:#0009;
@@ -399,6 +411,13 @@ button:disabled{opacity:.5;cursor:not-allowed}
       <select id="voiceSelectSetting">
         <option value="">Sesler yükleniyor...</option>
       </select>
+    </div>
+
+    <div class="setting-item">
+      <label>Ses testi ve teşhis</label>
+      <p>Telefonun tarayıcısında ZEYDAL AI seslendirmesini doğrudan sınar. Mikrofon ve sohbet ayarlarına dokunmaz.</p>
+      <button type="button" class="voice-test-button" id="voiceTestButton">▶ Sesi test et</button>
+      <div class="voice-diagnostic" id="voiceDiagnostic" aria-live="polite">Henüz test yapılmadı.</div>
     </div>
   </div>
 </div>
@@ -738,17 +757,72 @@ function speakReply(text) {
     setStatus(
       result.reason === "unsupported"
         ? "Tarayıcın sesli yanıtı desteklemiyor."
-        : "Sesli yanıt başlatılamadı."
+        : "Sesli yanıt başlatılamadı: " + (result.reason || "bilinmeyen hata")
     );
   }
 }
 
-window.addEventListener("zeydal:speech-start", () => {
+function runVoiceTest() {
+  const panel = $("voiceDiagnostic");
+
+  if (!panel) return;
+
+  if (!window.ZEYDAL_VOICE) {
+    panel.textContent = "HATA: zeydal-voice.js yüklenmemiş.";
+    setStatus("Ses modülü yüklenemedi.");
+    return;
+  }
+
+  const speech = window.speechSynthesis;
+  const status = window.ZEYDAL_VOICE.refreshVoices();
+  const voices = status.availableTurkishVoices || [];
+
+  const lines = [
+    "Tarayıcı: " + navigator.userAgent,
+    "SpeechSynthesis desteği: " + (status.supported ? "Var" : "Yok"),
+    "Ses motoru: " + (speech ? "Erişilebilir" : "Bulunamadı"),
+    "Ses listesi: " + (speech ? speech.getVoices().length : 0),
+    "Türkçe ses sayısı: " + voices.length,
+    "Seçili ses: " + (status.selectedVoice || "Seçilmedi"),
+    "Ses tercihi: " + status.genderPreference,
+    "Konuşma durumu: " + (speech?.speaking ? "Şu anda konuşuyor" : "Boşta"),
+    "Test: başlatılıyor..."
+  ];
+
+  panel.textContent = lines.join("\n");
+
+  const result = window.ZEYDAL_VOICE.speak(
+    "Merhaba. Ben ZEYDAL AI. Ses testim başarılı.",
+    {
+      lang: $("languageSetting").value || "tr-TR",
+      rate: 0.96,
+      pitch: 1,
+      volume: 1
+    }
+  );
+
+  if (!result.ok) {
+    lines[lines.length - 1] = "Test başlatılamadı: " + (result.reason || "bilinmeyen hata");
+    panel.textContent = lines.join("\n");
+    setStatus("Ses testi başlatılamadı.");
+    return;
+  }
+
+  lines[lines.length - 1] = "Test komutu gönderildi. Ses olayları bekleniyor...";
+  panel.textContent = lines.join("\n");
+  setStatus("Ses testi başlatıldı. Telefonun sesini dinle.");
+}
+
+window.addEventListener("zeydal:speech-start", event => {
   setStatus("ZEYDAL AI konuşuyor...");
+  const panel = $("voiceDiagnostic");
+  if (panel) panel.textContent += "\nSONUÇ: onstart olayı geldi; tarayıcı konuşmayı başlattı.";
 });
 
 window.addEventListener("zeydal:speech-end", () => {
   setStatus("");
+  const panel = $("voiceDiagnostic");
+  if (panel) panel.textContent += "\nSONUÇ: onend olayı geldi; konuşma tamamlandı.";
 });
 
 window.addEventListener("zeydal:speech-stop", () => {
@@ -756,8 +830,11 @@ window.addEventListener("zeydal:speech-stop", () => {
 });
 
 window.addEventListener("zeydal:speech-error", event => {
-  console.error("ZEYDAL ses modülü hatası:", event.detail?.error);
-  setStatus("Sesli yanıt başlatılamadı. Cihazın ses ayarlarını kontrol et.");
+  const error = event.detail?.error || "unknown";
+  console.error("ZEYDAL ses modülü hatası:", error);
+  setStatus("Sesli yanıt hatası: " + error);
+  const panel = $("voiceDiagnostic");
+  if (panel) panel.textContent += "\nHATA: " + error;
 });
 
 window.addEventListener("zeydal:voices-changed", () => {
@@ -1192,6 +1269,8 @@ speakButton.addEventListener("click", () => {
 });
 
 /* Ayarlar */
+
+$("voiceTestButton").addEventListener("click", runVoiceTest);
 
 $("voiceSetting").addEventListener("change", event => {
   voiceEnabled = event.target.value === "on";
