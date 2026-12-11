@@ -383,10 +383,28 @@ button:disabled{opacity:.5;cursor:not-allowed}
         <option value="en-US">English</option>
       </select>
     </div>
+
+    <div class="setting-item">
+      <label>Ses tercihi</label>
+      <p>Tarayıcında bulunan kadın veya erkek sesi tercih edilir. Seslerin cinsiyet bilgisi her cihazda sunulmayabilir.</p>
+      <select id="voiceGenderSetting">
+        <option value="female">Kadın sesi</option>
+        <option value="male">Erkek sesi</option>
+      </select>
+    </div>
+
+    <div class="setting-item">
+      <label>Kullanılacak ses</label>
+      <p>Cihazında bulunan Türkçe seslerden birini seç.</p>
+      <select id="voiceSelectSetting">
+        <option value="">Sesler yükleniyor...</option>
+      </select>
+    </div>
   </div>
 </div>
 
 <script src="./auth.js"></script>
+<script src="./zeydal-voice.js"></script>
 
 <script>
 (() => {
@@ -613,6 +631,13 @@ function loadSettings() {
 
   $("voiceSetting").value = voiceEnabled ? "on" : "off";
   $("languageSetting").value = settings.language || "tr-TR";
+  $("voiceGenderSetting").value = settings.voiceGender || "female";
+
+  if (window.ZEYDAL_VOICE) {
+    window.ZEYDAL_VOICE.setAutoSpeak(voiceEnabled);
+    window.ZEYDAL_VOICE.setGender($("voiceGenderSetting").value);
+    populateVoiceOptions(settings.voiceURI || "");
+  }
 
   speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
 }
@@ -621,7 +646,9 @@ function saveSettings() {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
       voiceEnabled,
-      language: $("languageSetting").value
+      language: $("languageSetting").value,
+      voiceGender: $("voiceGenderSetting").value,
+      voiceURI: $("voiceSelectSetting").value
     }));
   } catch (error) {
     console.warn("Ses ayarları kaydedilemedi:", error);
@@ -630,10 +657,50 @@ function saveSettings() {
 
 /* Sesli yanıt */
 
+function populateVoiceOptions(preferredURI = "") {
+  const select = $("voiceSelectSetting");
+  if (!select || !window.ZEYDAL_VOICE) return;
+
+  const status = window.ZEYDAL_VOICE.getStatus();
+  const voices = status.availableTurkishVoices || [];
+  const previous = preferredURI || select.value;
+
+  select.innerHTML = "";
+
+  if (!voices.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "Bu cihazda Türkçe ses bulunamadı";
+    select.appendChild(option);
+    return;
+  }
+
+  voices.forEach(voice => {
+    const option = document.createElement("option");
+    option.value = voice.voiceURI;
+    option.textContent = voice.name + " (" + voice.lang + ")";
+    select.appendChild(option);
+  });
+
+  const selected = voices.find(voice => voice.voiceURI === previous) ||
+    voices.find(voice => voice.name === status.selectedVoice) ||
+    voices[0];
+
+  if (selected) {
+    select.value = selected.voiceURI;
+    window.ZEYDAL_VOICE.setVoice(selected.voiceURI);
+  }
+}
+
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
 
   availableVoices = window.speechSynthesis.getVoices() || [];
+
+  if (window.ZEYDAL_VOICE) {
+    window.ZEYDAL_VOICE.refreshVoices();
+    populateVoiceOptions();
+  }
 }
 
 if ("speechSynthesis" in window) {
@@ -645,7 +712,9 @@ if ("speechSynthesis" in window) {
 }
 
 function stopSpeaking() {
-  if ("speechSynthesis" in window) {
+  if (window.ZEYDAL_VOICE) {
+    window.ZEYDAL_VOICE.stop();
+  } else if ("speechSynthesis" in window) {
     window.speechSynthesis.cancel();
   }
 }
@@ -653,56 +722,48 @@ function stopSpeaking() {
 function speakReply(text) {
   if (!voiceEnabled || !text) return;
 
-  if (!("speechSynthesis" in window)) {
-    setStatus("Tarayıcın sesli yanıtı desteklemiyor.");
+  if (!window.ZEYDAL_VOICE) {
+    setStatus("Ses modülü yüklenemedi. zeydal-voice.js dosyasını kontrol et.");
     return;
   }
 
-  try {
-    const synth = window.speechSynthesis;
+  const result = window.ZEYDAL_VOICE.speak(text, {
+    lang: $("languageSetting").value,
+    rate: 0.96,
+    pitch: 1,
+    volume: 1
+  });
 
-    synth.cancel();
-    loadVoices();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    const language = $("languageSetting").value;
-
-    utterance.lang = language;
-    utterance.rate = 0.95;
-    utterance.pitch = 1;
-    utterance.volume = 1;
-
-    const selectedVoice = availableVoices.find(voice =>
-      voice.lang &&
-      voice.lang.toLowerCase().startsWith(
-        language.slice(0, 2).toLowerCase()
-      )
+  if (!result.ok) {
+    setStatus(
+      result.reason === "unsupported"
+        ? "Tarayıcın sesli yanıtı desteklemiyor."
+        : "Sesli yanıt başlatılamadı."
     );
-
-    if (selectedVoice) {
-      utterance.voice = selectedVoice;
-    }
-
-    utterance.onstart = () => {
-      setStatus("ZEYDAL AI konuşuyor...");
-    };
-
-    utterance.onend = () => {
-      setStatus("");
-    };
-
-    utterance.onerror = event => {
-      console.error("Seslendirme hatası:", event.error);
-      setStatus("Sesli yanıt başlatılamadı.");
-    };
-
-    synth.speak(utterance);
-
-  } catch (error) {
-    console.error("Seslendirme hatası:", error);
-    setStatus("Seslendirme sırasında hata oluştu.");
   }
 }
+
+window.addEventListener("zeydal:speech-start", () => {
+  setStatus("ZEYDAL AI konuşuyor...");
+});
+
+window.addEventListener("zeydal:speech-end", () => {
+  setStatus("");
+});
+
+window.addEventListener("zeydal:speech-stop", () => {
+  setStatus("");
+});
+
+window.addEventListener("zeydal:speech-error", event => {
+  console.error("ZEYDAL ses modülü hatası:", event.detail?.error);
+  setStatus("Sesli yanıt başlatılamadı. Cihazın ses ayarlarını kontrol et.");
+});
+
+window.addEventListener("zeydal:voices-changed", () => {
+  const current = $("voiceSelectSetting")?.value || "";
+  populateVoiceOptions(current);
+});
 
 /* Oturum kontrolü */
 
@@ -1159,6 +1220,27 @@ $("languageSetting").addEventListener("change", () => {
     "Konuşma dili güncellendi: " +
     $("languageSetting").selectedOptions[0].textContent
   );
+});
+
+$("voiceGenderSetting").addEventListener("change", event => {
+  if (window.ZEYDAL_VOICE) {
+    window.ZEYDAL_VOICE.setGender(event.target.value);
+    populateVoiceOptions();
+  }
+  saveSettings();
+  setStatus("Ses tercihi güncellendi. Cihazındaki ses seçenekleri kullanılacak.");
+});
+
+$("voiceSelectSetting").addEventListener("change", event => {
+  if (window.ZEYDAL_VOICE && event.target.value) {
+    const result = window.ZEYDAL_VOICE.setVoice(event.target.value);
+    if (!result.ok) {
+      setStatus("Seçilen ses kullanılamıyor. Başka bir ses seç.");
+      return;
+    }
+  }
+  saveSettings();
+  setStatus("Konuşma sesi güncellendi.");
 });
 
 /* Önerilen mesajlar */
