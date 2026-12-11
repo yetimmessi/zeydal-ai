@@ -1,270 +1,313 @@
+/* =========================================================
+   ZEYDAL AI - Turkish Text-to-Speech module
+   File: zeydal-voice.js
+   Uses the voices installed in the user's browser/device.
+   This file is intentionally independent from chat/API code.
+========================================================= */
 (() => {
   "use strict";
 
-  const button = document.getElementById("zeydal-voice-toggle");
-  const input = document.getElementById("zeydal-chat-input");
-  const form = document.getElementById("zeydal-chat-form");
-  const messages = document.getElementById("zeydal-chat-messages");
-  const status = document.getElementById("zeydal-voice-status");
-
-  const SpeechRecognition =
-    window.SpeechRecognition ||
-    window.webkitSpeechRecognition;
-
-  let recognition = null;
-  let active = false;
-  let stopping = false;
-  let pendingTranscript = "";
-  let waitingForReply = false;
-  let replyObserver = null;
-  let speechTimeout = null;
-
-  if (!button || !input || !form || !messages) {
-    console.error("ZEYDAL AI: Sesli görüşme öğeleri bulunamadı.");
+  if (window.ZEYDAL_VOICE) {
+    console.warn("ZEYDAL_VOICE zaten başlatılmış.");
     return;
   }
 
-  function setStatus(text) {
-    if (status) status.textContent = text;
+  const STORAGE_KEY = "zeydal_ai_voice_preferences";
+  const synth = "speechSynthesis" in window
+    ? window.speechSynthesis
+    : null;
+
+  let voices = [];
+  let selectedGender = "female";
+  let selectedVoiceURI = "";
+  let currentUtterance = null;
+  let autoSpeak = true;
+
+  const GENDER_NAMES = {
+    female: [
+      "female", "woman", "emel", "yelda", "filiz",
+      "female voice", "kadın"
+    ],
+    male: [
+      "male", "man", "ahmet", "tolga", " erkek"
+    ]
+  };
+
+  function loadPreferences() {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem(STORAGE_KEY) || "{}"
+      );
+
+      if (saved.gender === "male" || saved.gender === "female") {
+        selectedGender = saved.gender;
+      }
+
+      selectedVoiceURI = saved.voiceURI || "";
+      autoSpeak = saved.autoSpeak !== false;
+    } catch (error) {
+      console.warn("ZEYDAL ses tercihleri okunamadı:", error);
+    }
   }
 
-  function setButton(text) {
-    button.textContent = text;
+  function savePreferences() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        gender: selectedGender,
+        voiceURI: selectedVoiceURI,
+        autoSpeak
+      }));
+    } catch (error) {
+      console.warn("ZEYDAL ses tercihleri kaydedilemedi:", error);
+    }
   }
 
-  function speak(text) {
-    if (!text || !window.speechSynthesis) return;
+  function refreshVoices() {
+    if (!synth) {
+      voices = [];
+      return getStatus();
+    }
 
-    window.speechSynthesis.cancel();
+    voices = synth.getVoices() || [];
 
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "tr-TR";
-    utterance.rate = 1;
-    utterance.pitch = 1;
-    utterance.volume = 1;
+    if (
+      selectedVoiceURI &&
+      !voices.some(voice => voice.voiceURI === selectedVoiceURI)
+    ) {
+      selectedVoiceURI = "";
+      savePreferences();
+    }
 
-    const voices = window.speechSynthesis.getVoices();
-    const turkishVoice = voices.find(v =>
-      v.lang && v.lang.toLowerCase().startsWith("tr")
+    window.dispatchEvent(new CustomEvent("zeydal:voices-changed", {
+      detail: { voices: getAvailableVoices(), status: getStatus() }
+    }));
+
+    return getStatus();
+  }
+
+  function isTurkishVoice(voice) {
+    return Boolean(
+      voice &&
+      typeof voice.lang === "string" &&
+      voice.lang.toLowerCase().startsWith("tr")
+    );
+  }
+
+  function inferGender(voice) {
+    const name = String(voice && voice.name || "").toLowerCase();
+
+    for (const word of GENDER_NAMES.female) {
+      if (name.includes(word)) return "female";
+    }
+
+    for (const word of GENDER_NAMES.male) {
+      if (name.includes(word)) return "male";
+    }
+
+    return "unknown";
+  }
+
+  function getAvailableVoices() {
+    return voices
+      .filter(isTurkishVoice)
+      .map(voice => ({
+        name: voice.name,
+        lang: voice.lang,
+        voiceURI: voice.voiceURI,
+        default: Boolean(voice.default),
+        gender: inferGender(voice)
+      }));
+  }
+
+  function chooseVoice() {
+    if (!voices.length) refreshVoices();
+
+    if (selectedVoiceURI) {
+      const exact = voices.find(
+        voice => voice.voiceURI === selectedVoiceURI
+      );
+
+      if (exact) return exact;
+    }
+
+    const turkishVoices = voices.filter(isTurkishVoice);
+    const matchingGender = turkishVoices.find(
+      voice => inferGender(voice) === selectedGender
     );
 
-    if (turkishVoice) {
-      utterance.voice = turkishVoice;
+    return matchingGender ||
+      turkishVoices.find(voice => voice.default) ||
+      turkishVoices[0] ||
+      voices.find(voice => voice.default) ||
+      voices[0] ||
+      null;
+  }
+
+  function speak(text, options = {}) {
+    const message = String(text || "").trim();
+
+    if (!message) {
+      return { ok: false, reason: "empty-text" };
+    }
+
+    if (!synth || typeof SpeechSynthesisUtterance === "undefined") {
+      return { ok: false, reason: "unsupported" };
+    }
+
+    stop();
+
+    const utterance = new SpeechSynthesisUtterance(message);
+    const voice = chooseVoice();
+
+    utterance.lang = options.lang || (voice && voice.lang) || "tr-TR";
+    utterance.rate = Number.isFinite(options.rate) ? options.rate : 0.96;
+    utterance.pitch = Number.isFinite(options.pitch) ? options.pitch : 1;
+    utterance.volume = Number.isFinite(options.volume) ? options.volume : 1;
+
+    if (voice) {
+      utterance.voice = voice;
+      selectedVoiceURI = voice.voiceURI || "";
+      savePreferences();
     }
 
     utterance.onstart = () => {
-      setButton("🔊 ZEYDAL AI konuşuyor...");
-      setStatus("ZEYDAL AI sesli yanıt veriyor.");
+      window.dispatchEvent(new CustomEvent("zeydal:speech-start", {
+        detail: {
+          text: message,
+          voice: voice ? voice.name : null,
+          genderPreference: selectedGender
+        }
+      }));
     };
 
     utterance.onend = () => {
-      setButton("🎙️ Sesli Görüşme");
-      setStatus("Sesli yanıt tamamlandı.");
+      currentUtterance = null;
+      window.dispatchEvent(new CustomEvent("zeydal:speech-end"));
     };
 
-    utterance.onerror = (event) => {
-      console.error("Seslendirme hatası:", event);
-      setButton("🎙️ Sesli Görüşme");
-      setStatus("Seslendirme yapılamadı.");
+    utterance.onerror = event => {
+      currentUtterance = null;
+      window.dispatchEvent(new CustomEvent("zeydal:speech-error", {
+        detail: { error: event.error || "unknown" }
+      }));
     };
 
-    window.speechSynthesis.speak(utterance);
+    currentUtterance = utterance;
+
+    synth.speak(utterance);
+
+    return {
+      ok: true,
+      voice: voice ? voice.name : null,
+      gender: voice ? inferGender(voice) : "unknown"
+    };
   }
 
-  function watchAssistantReply() {
-    if (replyObserver) {
-      replyObserver.disconnect();
+  function stop() {
+    if (!synth) return false;
+
+    synth.cancel();
+    currentUtterance = null;
+    window.dispatchEvent(new CustomEvent("zeydal:speech-stop"));
+    return true;
+  }
+
+  function setGender(gender) {
+    if (gender !== "female" && gender !== "male") {
+      return { ok: false, reason: "invalid-gender" };
     }
 
-    waitingForReply = true;
+    selectedGender = gender;
+    selectedVoiceURI = "";
+    savePreferences();
 
-    replyObserver = new MutationObserver(() => {
-      if (!waitingForReply) return;
+    const voice = chooseVoice();
 
-      const assistantMessages = messages.querySelectorAll(
-        ".assistant-message"
-      );
-
-      if (!assistantMessages.length) return;
-
-      const lastMessage =
-        assistantMessages[assistantMessages.length - 1];
-
-      const textElement = lastMessage.querySelector("p");
-      if (!textElement) return;
-
-      const reply = textElement.textContent.trim();
-
-      if (
-        !reply ||
-        reply === "ZEYDAL AI yanıt hazırlıyor..." ||
-        reply.startsWith("Bağlantı sorunu:")
-      ) {
-        return;
-      }
-
-      waitingForReply = false;
-
-      if (replyObserver) {
-        replyObserver.disconnect();
-        replyObserver = null;
-      }
-
-      clearTimeout(speechTimeout);
-
-      speak(reply);
-    });
-
-    replyObserver.observe(messages, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
-
-    // Sunucu yanıt vermezse sonsuza kadar bekleme.
-    speechTimeout = setTimeout(() => {
-      if (!waitingForReply) return;
-
-      waitingForReply = false;
-
-      if (replyObserver) {
-        replyObserver.disconnect();
-        replyObserver = null;
-      }
-
-      setButton("🎙️ Sesli Görüşme");
-      setStatus("ZEYDAL AI yanıtı beklenirken zaman aşımı oluştu.");
-    }, 60000);
+    return {
+      ok: true,
+      preference: selectedGender,
+      voice: voice ? voice.name : null,
+      detectedGender: voice ? inferGender(voice) : "unknown",
+      availableTurkishVoices: getAvailableVoices()
+    };
   }
 
-  function finish() {
-    active = false;
-    stopping = false;
-    recognition = null;
-    setButton("🎙️ Sesli Görüşme");
-  }
-
-  function sendTranscript() {
-    const text = pendingTranscript.trim();
-    pendingTranscript = "";
-
-    if (!text) {
-      finish();
-      setStatus("Konuşma algılanmadı. Tekrar deneyebilirsin.");
-      return;
-    }
-
-    // Kullanıcının oturumunu ve normal sohbet gönderimini kullan.
-    input.value = text;
-
-    watchAssistantReply();
-
-    form.dispatchEvent(
-      new Event("submit", {
-        bubbles: true,
-        cancelable: true
-      })
+  function setVoice(voiceURI) {
+    const voice = voices.find(
+      item => item.voiceURI === String(voiceURI)
     );
 
-    setStatus("Mesaj gönderildi. ZEYDAL AI yanıtı bekleniyor.");
-    finish();
+    if (!voice || !isTurkishVoice(voice)) {
+      return { ok: false, reason: "voice-not-found" };
+    }
+
+    selectedVoiceURI = voice.voiceURI;
+    savePreferences();
+
+    return {
+      ok: true,
+      voice: voice.name,
+      gender: inferGender(voice)
+    };
   }
 
-  function startVoice() {
-    if (active) return;
+  function setAutoSpeak(enabled) {
+    autoSpeak = Boolean(enabled);
+    savePreferences();
 
-    if (!SpeechRecognition) {
-      alert("Tarayıcın ses tanımayı desteklemiyor. Google Chrome kullan.");
-      return;
-    }
+    if (!autoSpeak) stop();
 
-    if (!window.speechSynthesis) {
-      alert("Tarayıcın seslendirme özelliğini desteklemiyor.");
-      return;
-    }
-
-    recognition = new SpeechRecognition();
-    recognition.lang = "tr-TR";
-    recognition.continuous = true;
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-
-    active = true;
-    stopping = false;
-    pendingTranscript = "";
-
-    recognition.onstart = () => {
-      setButton("⏹️ Mikrofonu kapat");
-      setStatus("Seni dinliyorum. Konuşabilirsin.");
-    };
-
-    recognition.onresult = (event) => {
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-
-        if (!result.isFinal) continue;
-
-        const transcript = result[0].transcript.trim();
-
-        if (transcript) {
-          pendingTranscript +=
-            (pendingTranscript ? " " : "") + transcript;
-        }
-      }
-    };
-
-    recognition.onerror = (event) => {
-      console.error("ZEYDAL AI mikrofon hatası:", event.error);
-
-      if (event.error === "not-allowed") {
-        setStatus("Mikrofon izni verilmedi.");
-        finish();
-        alert("Tarayıcı ayarlarından mikrofon izni vermelisin.");
-      } else if (event.error !== "no-speech" &&
-                 event.error !== "aborted") {
-        setStatus("Ses tanıma hatası: " + event.error);
-      }
-    };
-
-    recognition.onend = () => {
-      if (stopping) {
-        sendTranscript();
-      }
-    };
-
-    try {
-      recognition.start();
-    } catch (error) {
-      console.error(error);
-      finish();
-      setStatus("Mikrofon başlatılamadı.");
-    }
+    return autoSpeak;
   }
 
-  function stopVoice() {
-    if (!active || !recognition) return;
+  function getStatus() {
+    const selected = chooseVoiceSafe();
 
-    stopping = true;
-    active = false;
-
-    setButton("⏳ Mesaj gönderiliyor...");
-    setStatus("Konuşmanın son kısmı hazırlanıyor.");
-
-    try {
-      recognition.stop();
-    } catch (error) {
-      console.error(error);
-      sendTranscript();
-    }
+    return {
+      supported: Boolean(synth),
+      autoSpeak,
+      genderPreference: selectedGender,
+      selectedVoice: selected ? selected.name : null,
+      selectedVoiceGender: selected ? inferGender(selected) : "unknown",
+      turkishVoiceCount: voices.filter(isTurkishVoice).length,
+      availableTurkishVoices: getAvailableVoices()
+    };
   }
 
-  button.addEventListener("click", () => {
-    if (active) {
-      stopVoice();
-    } else {
-      startVoice();
+  function chooseVoiceSafe() {
+    if (!voices.length) return null;
+
+    if (selectedVoiceURI) {
+      const exact = voices.find(
+        voice => voice.voiceURI === selectedVoiceURI
+      );
+      if (exact) return exact;
     }
+
+    const turkish = voices.filter(isTurkishVoice);
+
+    return turkish.find(
+      voice => inferGender(voice) === selectedGender
+    ) || turkish.find(voice => voice.default) || turkish[0] || null;
+  }
+
+  loadPreferences();
+
+  if (synth) {
+    refreshVoices();
+    synth.addEventListener("voiceschanged", refreshVoices);
+  }
+
+  window.ZEYDAL_VOICE = Object.freeze({
+    speak,
+    stop,
+    setGender,
+    setVoice,
+    setAutoSpeak,
+    refreshVoices,
+    getAvailableVoices,
+    getStatus
   });
 
-  console.log("ZEYDAL AI: Sesli giriş ve sesli yanıt sistemi hazır.");
+  console.log("ZEYDAL AI: Ayrı ses modülü hazır.", getStatus());
 })();
