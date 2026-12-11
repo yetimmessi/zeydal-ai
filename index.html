@@ -1173,23 +1173,21 @@ voiceButton.addEventListener("click", () => {
 /* Sesli yanıt düğmesi */
 
 speakButton.addEventListener("click", () => {
-  voiceEnabled = !voiceEnabled;
+  // Hoparlör düğmesi sesi kapatmak yerine son cevabı yeniden oynatır.
+  voiceEnabled = true;
+  $("voiceSetting").value = "on";
+  speakButton.textContent = "🔊";
 
-  $("voiceSetting").value = voiceEnabled ? "on" : "off";
-  speakButton.textContent = voiceEnabled ? "🔊" : "🔇";
+  if (window.ZEYDAL_VOICE) {
+    window.ZEYDAL_VOICE.setAutoSpeak(true);
+  }
 
   saveSettings();
-
-  if (!voiceEnabled) {
-    stopSpeaking();
-    setStatus("Sesli yanıt kapatıldı.");
-    return;
-  }
 
   if (lastAssistantReply) {
     speakReply(lastAssistantReply);
   } else {
-    setStatus("Sesli yanıt açıldı. Yeni bir mesaj gönder.");
+    setStatus("Henüz okutulacak bir yanıt yok. Önce ZEYDAL AI'ye mesaj gönder.");
   }
 });
 
